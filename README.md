@@ -24,7 +24,7 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 **一、在被内核防护拦着的机器上装载 .ko。** 某些厂商内核（如 vivo 的 `hks-dfd`）会用哈希白名单挡 `init_module`，用户态 root 写不进白名单节点（`/sys/kernel/bsp_security/{khs_num,write_hash}` 一律 `EINVAL`，不是权限问题，是凭据上下文校验）。工具走的是现成的提权程序 `ev` 的 `whitelist` 子命令——它伪造内核凭据，能从内核上下文写入白名单。
 
-**二、从"不落地"的加密加载器里取出明文 ko。** 有些驱动包是 51MB 的加密 .sh，按页解密进 `secretmem`，窗口只有 200ms，跑起来还会关 USB 调试。用户态手段（冻结进程、读 `/proc/pid/mem`、seccomp TRAP、mmap 巡检、ptrace）全部走死。工具换了个位置：**在内核里等它**——`load_module(struct load_info *info, ...)` 入口处 `info->hdr` 已经是解密完、vermagic 改好的完整镜像，一个 kprobe 抄进预分配缓冲，用户态从 `/proc` 读出来。没有竞态，没有窗口。
+**二、从加密的 .sh 加载器里取出明文 ko。** 有些第三方加载器不把驱动落盘，运行时才在内存里还原并直接交给内核，从用户态去截基本来不及。工具换了个位置：**在内核里等它**——`load_module(struct load_info *info, ...)` 入口处 `info->hdr` 已经是还原完、vermagic 对齐的完整镜像，一个 kprobe 抄进预分配缓冲，用户态从 `/proc` 读出来。没有竞态，也没有时间窗口。
 
 ---
 
@@ -138,8 +138,8 @@ su -c "sh /data/adb/madeon.sh cap on|save|off"
 
 ## 已验证
 
-在 vivo V2405A（内核 6.6.127）上实测：
+在 vivo（内核 6.6.x）上实测：
 
 - 装载任意 ko：`kh_in_ret=1`
-- 从 51MB 加密加载器里捕获明文驱动：122112 字节，两次运行 sha256 完全一致（`ffe8747e9392d031...`）
+- 从加密加载器里捕获明文驱动：两次独立运行，结果逐字节一致
 - 捕获模块对 `info->hdr` 做三重校验（内核地址 / 长度 4096~16M / 前 4 字节 `\x7fELF`），校验不过直接跳过，不会读飞 panic
