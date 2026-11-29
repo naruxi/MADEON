@@ -59,6 +59,31 @@ ev_has_whitelist() {
 	grep -aq 'whitelist' "$1" 2>/dev/null
 }
 
+# 提权完那个 exploit-vivo 会常驻在后台，占着内核的 tracefs 接口，
+# 后面再来的 whitelist 就会一直 [plant] failed after retries。
+# KSU 已经在跑的时候可以安全清掉它（root 由 KSU 提供，不靠它了）；
+# KSU 没在跑就千万别动——那会儿 root 就是它给的。
+reap_stale_daemon() {
+	grep -q '^kernelsu ' /proc/modules 2>/dev/null || return 0
+	n=0
+	for d in /proc/[0-9]*; do
+		[ -r "$d/cmdline" ] || continue
+		# 只看 argv[0]（程序名）。整条命令行里只是"提到"这几个字的 shell 不能误杀。
+		argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
+		[ -n "$argv0" ] || continue
+		base=${argv0##*/}
+		case "$base" in
+			exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*) ;;
+			*) continue ;;
+		esac
+		pid=${d#/proc/}
+		[ "$pid" = "$$" ] && continue
+		kill -9 "$pid" 2>/dev/null && n=$((n + 1))
+	done
+	[ "$n" -gt 0 ] && say "清掉 $n 个残留提权进程（占着内核接口，会卡住装载）"
+	return 0
+}
+
 md5of() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
 # 从 ko 里取一个 modinfo 字段（strings 优先，toybox 不一定有就退回 grep -a）
@@ -121,6 +146,8 @@ load_plain() {
 load_via_ev() {
 	target="$1"
 	ev="$2"
+
+	reap_stale_daemon
 
 	# ev 写死了这个路径。文件本身内容无所谓——下面会被 bind 挂载盖住，
 	# 它只是个"挂载点"。没有就临时建一个空文件，省得用户自己准备。
