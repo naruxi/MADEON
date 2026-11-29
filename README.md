@@ -99,7 +99,7 @@ su -c "sh /data/adb/madeon.sh cap on|save|off"
 | `/data/local/tmp` 突然变空 | 某类驱动 init 里 `mount -t tmpfs` 盖住了 | `umount /data/local/tmp`，**不要重启** |
 | 应用 `exec("su")` 报 EACCES | KSU 是 late-load 的，`su` 只挂在 shell 的挂载命名空间，应用进程里没这个路径 | 重启一次 zygote，新起的应用进程即可看到 |
 | 捕获保存报"缓冲区是空的" | 点太早，目标程序还没走到 `load_module` | v1.1 起自动等 30 秒 |
-| 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `MADEON.jks` |
+| 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `madeon.jks` |
 
 ---
 
@@ -110,3 +110,13 @@ su -c "sh /data/adb/madeon.sh cap on|save|off"
 - 装载任意 ko：`kh_in_ret=1`
 - 从 51MB 加密加载器里捕获明文驱动：122112 字节，两次运行 sha256 完全一致（`ffe8747e9392d031...`）
 - 捕获模块对 `info->hdr` 做三重校验（内核地址 / 长度 4096~16M / 前 4 字节 `\x7fELF`），校验不过直接跳过，不会读飞 panic
+
+---
+
+## 致谢
+
+**技术灵感来自 mu667。** 内核侧的注入思路、`hks-dfd` 白名单的绕过方式，来自对 mu667 发布的工具（Moon）的学习与对照分析。
+
+本仓库不包含任何提权二进制——`ev` 需要自备，放到 `/data/local/tmp/` 即可（工具会自动找 `ev*`）。
+
+作者：**酷安 @公子樱樱樱**
