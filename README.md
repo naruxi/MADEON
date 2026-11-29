@@ -32,9 +32,17 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 ### 前置
 
-- 已 root（KernelSU / SukiSU / ReZukiSU 均可）
-- 设备上存在提权程序，如 `/data/local/tmp/ev*`（工具会自动找）
-- 设备上有 `/data/local/tmp/kernelsu.ko`（作为 `ev` 的 bind 挂载目标，内容不会被改动）
+**必需**：已 root（KernelSU / SukiSU / ReZukiSU 均可）。
+
+**可选**（取决于机器有没有内核模块白名单防护）：
+
+| 机器情况 | 还需要什么 | 能做什么 |
+|---|---|---|
+| 普通 KSU，`insmod` 不被拦 | 什么都不用 | 刷入 + 提取 |
+| 有白名单防护（如 vivo `hks-dfd`） | `ev` 到 `/data/local/tmp/ev*`，外加 `/data/local/tmp/kernelsu.ko` 当 bind 占位 | 刷入 + 提取 |
+
+工具会自动判断：找得到 `ev` 且占位文件在，就走白名单通道；否则退回直接 `insmod`。
+**注意本仓库不分发 `ev`**，那是提权工具，需要自备。
 
 ### 刷入驱动
 

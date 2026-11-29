@@ -1,17 +1,17 @@
 #!/system/bin/sh
 # ============================================================================
-#  MADEON - ev 装载驱动 + 内核捕获加密加载器的明文 ko
+#  dastool - ev 装载驱动 + 内核捕获加密加载器的明文 ko
 #
 #  用法:
-#    sh madeon.sh            交互菜单
-#    sh madeon.sh check      环境自检
-#    sh madeon.sh load <ko>  用 ev 装载一个 ko
-#    sh madeon.sh cap on     装载捕获模块
-#    sh madeon.sh cap watch  等目标程序跑完, 自动把镜像存盘
-#    sh madeon.sh cap save [文件]  立刻把当前缓冲区存盘
-#    sh madeon.sh cap off    卸载捕获模块
+#    sh dastool.sh            交互菜单
+#    sh dastool.sh check      环境自检
+#    sh dastool.sh load <ko>  用 ev 装载一个 ko
+#    sh dastool.sh cap on     装载捕获模块
+#    sh dastool.sh cap watch  等目标程序跑完, 自动把镜像存盘
+#    sh dastool.sh cap save [文件]  立刻把当前缓冲区存盘
+#    sh dastool.sh cap off    卸载捕获模块
 #
-#  必须 root 运行:  su -c "sh /data/adb/madeon.sh"
+#  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
 VERSION="1.2"
@@ -55,16 +55,51 @@ ko_field() {
 	fi
 }
 
-# ---------------------------------------------------------------- ev 装载 --
-# 用 bind 挂载替换路径，真实 kernelsu.ko 的内容不动；装完必须还原并校验。
+# ------------------------------------------------------------------ 装载 --
+# 有 ev + kernelsu.ko 就走白名单通道（能过 hks-dfd）；
+# 没有就退回直接 insmod（普通 KSU 机器一般够用）。
 ev_load() {
 	target="$1"
 	[ -f "$target" ] || die "找不到 $target"
-	[ -f "$REAL" ]   || die "缺少 bind 目标 $REAL"
-	ev=$(find_ev)    || die "找不到 ev 可执行文件"
+	say "目标:      $target"
+
+	if [ -f "$REAL" ] && ev=$(find_ev); then
+		load_via_ev "$target" "$ev"
+	else
+		load_plain "$target"
+	fi
+}
+
+# 直装：没有 ev 的环境走这里
+load_plain() {
+	target="$1"
+	say "未找到 ev（或缺少 $REAL），改用直接 insmod"
+	err=/data/adb/.insmod_last.log
+	insmod "$target" 2>"$err"
+	rc=$?
+	if [ "$rc" -eq 0 ]; then
+		ok "insmod 成功"
+	else
+		warn "insmod 失败（rc=$rc）"
+		tail -3 "$err" 2>/dev/null | sed 's/^/    /'
+		say "若提示 Operation not permitted / EPERM，说明这台机器也有内核白名单防护，"
+		say "需要自备 ev 放到 /data/local/tmp/ 才能装载。"
+	fi
+	echo "RESULT_KH="
+	if [ "$rc" -eq 0 ]; then
+		echo "RESULT_INIT=1"
+	else
+		echo "RESULT_INIT=0"
+	fi
+	return $rc
+}
+
+# 白名单通道：用 bind 挂载替换路径，真实 kernelsu.ko 的内容不动；装完必须还原并校验。
+load_via_ev() {
+	target="$1"
+	ev="$2"
 
 	before=$(md5of "$REAL")
-	say "目标:      $target"
 	say "kernelsu:  $before"
 
 	mount --bind "$target" "$REAL" || die "bind 挂载失败"
@@ -127,7 +162,7 @@ do_state() {
 
 do_check() {
 	hr
-	say "MADEON $VERSION  设备自检"
+	say "dastool $VERSION  设备自检"
 	hr
 
 	say "root:      $(id -u) / $(id -un 2>/dev/null)"
@@ -296,7 +331,7 @@ pick_ko() {
 menu() {
 	while :; do
 		hr
-		say " MADEON $VERSION"
+		say " dastool $VERSION"
 		hr
 		say "  1) 环境自检"
 		say "  2) 用 ev 装载驱动"
