@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 1.6\n");
+        log("MADEON 1.7\n");
         startup();
     }
 
@@ -289,7 +289,7 @@ public class MainActivity extends Activity {
             setResult(flashResult, false, head
                     + "没能装进去\n\n"
                     + "展开下面的运行日志看最后几行。常见原因：驱动是别的内核版本编的、符号对不上，"
-                    + "或者这台机器有内核白名单防护但没放 ev（需要自备 ev 到 /data/local/tmp/）。");
+                    + "或者这台机器有内核白名单防护但没放 ev（vivo 上必须自备 ev 到 /data/local/tmp/）。");
         }
     }
 

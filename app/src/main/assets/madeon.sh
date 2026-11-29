@@ -56,14 +56,14 @@ ko_field() {
 }
 
 # ------------------------------------------------------------------ 装载 --
-# 有 ev + kernelsu.ko 就走白名单通道（能过 hks-dfd）；
-# 没有就退回直接 insmod（普通 KSU 机器一般够用）。
+# 有 ev 就走白名单通道（能过 hks-dfd，vivo 这类机器必须）；
+# 没有 ev 就退回直接 insmod（普通 KSU 机器够用，vivo 上会被拒）。
 ev_load() {
 	target="$1"
 	[ -f "$target" ] || die "找不到 $target"
 	say "目标:      $target"
 
-	if [ -f "$REAL" ] && ev=$(find_ev); then
+	if ev=$(find_ev); then
 		load_via_ev "$target" "$ev"
 	else
 		load_plain "$target"
@@ -73,7 +73,7 @@ ev_load() {
 # 直装：没有 ev 的环境走这里
 load_plain() {
 	target="$1"
-	say "未找到 ev（或缺少 $REAL），改用直接 insmod"
+	say "没找到 ev，改用直接 insmod"
 	err=/data/adb/.insmod_last.log
 	insmod "$target" 2>"$err"
 	rc=$?
@@ -82,8 +82,8 @@ load_plain() {
 	else
 		warn "insmod 失败（rc=$rc）"
 		tail -3 "$err" 2>/dev/null | sed 's/^/    /'
-		say "若提示 Operation not permitted / EPERM，说明这台机器也有内核白名单防护，"
-		say "需要自备 ev 放到 /data/local/tmp/ 才能装载。"
+		say "若提示 Operation not permitted / EPERM：这台机器有内核白名单防护（vivo 常见）。"
+		say "必须放一个 ev 到 /data/local/tmp/ 才能装载，占位文件工具会自己建。"
 	fi
 	echo "RESULT_KH="
 	if [ "$rc" -eq 0 ]; then
@@ -98,6 +98,15 @@ load_plain() {
 load_via_ev() {
 	target="$1"
 	ev="$2"
+
+	# ev 写死了这个路径。文件本身内容无所谓——下面会被 bind 挂载盖住，
+	# 它只是个"挂载点"。没有就临时建一个空文件，省得用户自己准备。
+	placeholder=
+	if [ ! -e "$REAL" ]; then
+		mkdir -p /data/local/tmp 2>/dev/null
+		: > "$REAL" && placeholder=1 \
+			&& say "占位文件不存在，已临时创建 $REAL"
+	fi
 
 	before=$(md5of "$REAL")
 	say "kernelsu:  $before"
@@ -128,7 +137,10 @@ load_via_ev() {
 	fi
 
 	after=$(md5of "$REAL")
-	if [ "$after" = "$before" ]; then
+	if [ -n "$placeholder" ]; then
+		rm -f "$REAL" 2>/dev/null
+		ok "临时占位文件已清理"
+	elif [ "$after" = "$before" ]; then
 		ok "kernelsu.ko 已还原 ($after)"
 	else
 		warn "kernelsu.ko 内容异常！当前 $after（原 $before）"
