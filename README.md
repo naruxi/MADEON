@@ -4,11 +4,19 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 界面两个页签：**刷入驱动** / **提取驱动**。纯平台 API，无第三方依赖，APK 37KB。
 
-**下载**：[Releases](https://github.com/naruxi/MADEON/releases) → `MADEON-1.4.apk`
+**下载**：[Releases](https://github.com/naruxi/MADEON/releases) → `MADEON-1.5.apk`
 
 作者：**酷安 @公子樱樱樱** ｜ 项目：[naruxi/MADEON](https://github.com/naruxi/MADEON)
 
 > 仅供在自己拥有并已 root 的设备上做驱动调试 / 逆向学习。
+
+---
+
+## 致谢
+
+**技术灵感来自 mu667。** 内核侧的注入思路、`hks-dfd` 白名单的绕过方式，来自对 mu667 发布的工具（Moon）的学习与对照分析。
+
+本仓库不包含任何提权二进制——`ev` 需要自备，放到 `/data/local/tmp/` 即可（工具会自动找 `ev*`）。
 
 ---
 
@@ -110,13 +118,3 @@ su -c "sh /data/adb/madeon.sh cap on|save|off"
 - 装载任意 ko：`kh_in_ret=1`
 - 从 51MB 加密加载器里捕获明文驱动：122112 字节，两次运行 sha256 完全一致（`ffe8747e9392d031...`）
 - 捕获模块对 `info->hdr` 做三重校验（内核地址 / 长度 4096~16M / 前 4 字节 `\x7fELF`），校验不过直接跳过，不会读飞 panic
-
----
-
-## 致谢
-
-**技术灵感来自 mu667。** 内核侧的注入思路、`hks-dfd` 白名单的绕过方式，来自对 mu667 发布的工具（Moon）的学习与对照分析。
-
-本仓库不包含任何提权二进制——`ev` 需要自备，放到 `/data/local/tmp/` 即可（工具会自动找 `ev*`）。
-
-作者：**酷安 @公子樱樱樱**
