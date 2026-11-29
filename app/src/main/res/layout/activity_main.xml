@@ -129,7 +129,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="4dp"
-                        android:text="选 .ko 直接装。\n选 .sh 会自动把包在里面的 ko 拆出来再装。\n\n装完原文件不动，驱动会自我隐身，看不到属于正常。"
+                        android:text="只接受 .ko 文件。\n\n要从那种加密的 .sh 里取驱动，请切到「提取驱动」页签。\n\n装完原文件不动，驱动会自我隐身，看不到属于正常。"
                         android:textColor="#8FA3B3"
                         android:textSize="12sp" />
 

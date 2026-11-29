@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 两个页签，互不干扰：
- *   刷入 —— 选一个 .ko（或 .sh，自动拆出里面的 ko）装进内核
+ *   刷入 —— 选一个 .ko 装进内核
  *   提取 —— 开捕获 / 跑目标程序 / 保存导出
  */
 public class MainActivity extends Activity {
@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 1.9\n");
+        log("MADEON 2.0\n");
         startup();
     }
 
@@ -224,27 +224,19 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                int off = elfOffset(data);
-                String kind;
-                byte[] ko;
-                if (off < 0) {
-                    log("[x] 文件里找不到 ELF 头\n");
+                // 这里只收真正的 ko（ELF 就在文件开头）。
+                // 那种把 ko 包在 .sh 里的加载包，去「提取驱动」页签处理。
+                if (data.length < 64 || data[0] != 0x7f || data[1] != 'E'
+                        || data[2] != 'L' || data[3] != 'F') {
+                    log("[x] 不是 ko 文件\n");
                     setResult(flashResult, false,
-                            "这个文件里没有可装载的驱动。\n"
-                                    + "要么选错了文件，要么它用了真正的加密（那种得走「提取驱动」页签）。");
+                            "这个文件不是 .ko 驱动。\n\n"
+                                    + "如果它是那种加密的 .sh 加载包，"
+                                    + "请切到上面的「提取驱动」页签，先把它里面的驱动抓出来。");
                     return;
-                } else if (off == 0) {
-                    kind = "本身就是 ko";
-                    ko = data;
-                } else {
-                    kind = "从包里的偏移 " + off + " 处拆出 ko";
-                    ko = sliceKo(data, off);
-                    if (ko == null) {
-                        setResult(flashResult, false, "这个包的结构看不懂，拆不出完整的驱动。");
-                        return;
-                    }
                 }
-                log("[" + kind + "] " + ko.length + " 字节\n");
+                final byte[] ko = data;
+                log("[" + ko.length + " 字节] 开始装载\n");
 
                 File f = new File(getCacheDir(), "flash.ko");
                 try (OutputStream os = new FileOutputStream(f)) {
@@ -258,7 +250,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 log(out + "\n");
-                reportFlash(out, kind, ko.length);
+                reportFlash(out, name, ko.length);
             } catch (Exception e) {
                 setResult(flashResult, false, "处理失败: " + e.getMessage());
                 log("[x] " + e + "\n");
@@ -268,9 +260,9 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void reportFlash(String out, String kind, int size) {
+    private void reportFlash(String out, String name, int size) {
         String kh = field(out, "RESULT_KH");
-        String head = "文件：" + kind + "，" + size + " 字节\n\n";
+        String head = "文件：" + name + "，" + size + " 字节\n\n";
 
         if ("1".equals(kh)) {
             setResult(flashResult, true, head
@@ -393,53 +385,6 @@ public class MainActivity extends Activity {
             log("[x] 读取失败: " + e.getMessage() + "\n");
             return null;
         }
-    }
-
-    /** 找 ELF 魔数；没有返回 -1。 */
-    private static int elfOffset(byte[] d) {
-        for (int i = 0; i + 4 <= d.length; i++) {
-            if (d[i] == 0x7f && d[i + 1] == 'E' && d[i + 2] == 'L' && d[i + 3] == 'F') {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    /**
-     * 从 off 处的 ELF 头切出一个完整的 ko：
-     * 末端取「节头表结束」的位置，避免把后面跟着的 shell 尾巴也带上。
-     */
-    private static byte[] sliceKo(byte[] d, int off) {
-        int avail = d.length - off;
-        if (avail < 64 || d[off + 4] != 2 || d[off + 5] != 1) {
-            return null;   // 只认 64 位小端（aarch64）
-        }
-        long shoff = le64(d, off + 0x28);
-        int esz = le16(d, off + 0x3A);
-        int shnum = le16(d, off + 0x3C);
-        if (shoff <= 0 || esz <= 0 || shnum <= 0 || shnum > 4096) {
-            return null;
-        }
-        long end = shoff + (long) esz * shnum;
-        int total = (end > 0 && end <= avail) ? (int) end : avail;
-        if (total < 64) {
-            return null;
-        }
-        byte[] ko = new byte[total];
-        System.arraycopy(d, off, ko, 0, total);
-        return ko;
-    }
-
-    private static int le16(byte[] b, int o) {
-        return (b[o] & 0xff) | ((b[o + 1] & 0xff) << 8);
-    }
-
-    private static long le64(byte[] b, int o) {
-        long v = 0;
-        for (int i = 7; i >= 0; i--) {
-            v = (v << 8) | (b[o + i] & 0xffL);
-        }
-        return v;
     }
 
     private boolean stage(String asset, File dest) {
