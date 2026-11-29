@@ -1,4 +1,4 @@
-package com.dastool;
+package com.madeon;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_FILE = 1001;
 
-    private static final String PROJECT_URL = "https://github.com/naruxi/dastool";
+    private static final String PROJECT_URL = "https://github.com/naruxi/MADEON";
     private static final String AUTHOR_ID = "@公子樱樱樱";
 
     private static final int TAB_FLASH = 0;
@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("dastool 1.3\n");
+        log("MADEON 1.4\n");
         startup();
     }
 
@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
                     setChip(2, r == null ? "拿不到 root" : "root 被拒绝");
                     setResult(flashResult, false,
                             "这个工具必须有 root 才能用。\n"
-                                    + "在 KernelSU（或 SukiSU / ReZukiSU）管理器里给 dastool 授权，然后重新打开应用。");
+                                    + "在 KernelSU（或 SukiSU / ReZukiSU）管理器里给 MADEON 授权，然后重新打开应用。");
                     return;
                 }
                 setChip(1, "root 已就绪");
@@ -169,15 +169,15 @@ public class MainActivity extends Activity {
     /** 把内置脚本与捕获模块写到 /data/adb。返回 "OK" 或 "ERR..."。 */
     private String release(boolean verbose) {
         File cache = getCacheDir();
-        if (!stage("dastool.sh", new File(cache, "dastool.sh"))
+        if (!stage("madeon.sh", new File(cache, "madeon.sh"))
                 || !stage("evcap.ko", new File(cache, "evcap.ko"))) {
             return "ERR 内置资源解压失败";
         }
-        String cmd = "cp " + cache + "/dastool.sh /data/adb/dastool.sh; "
-                + "chmod 755 /data/adb/dastool.sh; "
+        String cmd = "cp " + cache + "/madeon.sh /data/adb/madeon.sh; "
+                + "chmod 755 /data/adb/madeon.sh; "
                 + "cp " + cache + "/evcap.ko /data/adb/evcap.ko; "
                 + "chmod 644 /data/adb/evcap.ko; "
-                + "ls /data/adb/dastool.sh /data/adb/evcap.ko";
+                + "ls /data/adb/madeon.sh /data/adb/evcap.ko";
         String r = exec(cmd, 40000);
         if (r == null) {
             return "ERR 没有响应";
@@ -185,7 +185,7 @@ public class MainActivity extends Activity {
         if (verbose) {
             log(r + "\n");
         }
-        return r.contains("dastool.sh") ? "OK" : ("ERR " + r.trim());
+        return r.contains("madeon.sh") ? "OK" : ("ERR " + r.trim());
     }
 
     // ────────────────────────────────────────────────────────── 刷入 ──
@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
                 }
                 log("已暂存 " + f.length() + " 字节，开始装载…\n");
 
-                String out = exec("sh /data/adb/dastool.sh load " + f.getAbsolutePath(), 240000);
+                String out = exec("sh /data/adb/madeon.sh load " + f.getAbsolutePath(), 240000);
                 if (out == null) {
                     setResult(flashResult, false, "没有响应，root 可能没授权。");
                     return;
@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
         setResult(capResult, false, "正在把捕获模块装进内核…");
         new Thread(() -> {
             try {
-                String out = exec("sh /data/adb/dastool.sh cap on", 180000);
+                String out = exec("sh /data/adb/madeon.sh cap on", 180000);
                 log(out == null ? "[x] 没有响应\n" : out + "\n");
                 if (out != null && (out.contains("捕获已就绪") || out.contains("已在运行"))) {
                     setResult(capResult, true,
@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
         setResult(capResult, false, "等驱动到位，最多 30 秒…");
         new Thread(() -> {
             try {
-                String out = exec("sh /data/adb/dastool.sh cap auto", 180000);
+                String out = exec("sh /data/adb/madeon.sh cap auto", 180000);
                 log(out == null ? "[x] 没有响应\n" : out + "\n");
                 if (out == null) {
                     setResult(capResult, false, "没有响应，root 可能没授权。");
@@ -365,7 +365,7 @@ public class MainActivity extends Activity {
         log("— 重置捕获 —\n");
         new Thread(() -> {
             try {
-                String out = exec("sh /data/adb/dastool.sh cap off", 60000);
+                String out = exec("sh /data/adb/madeon.sh cap off", 60000);
                 log(out == null ? "[x] 没有响应\n" : out + "\n");
                 setResult(capResult, false, "已重置。要重新抓就再点一次「开启捕获」。");
             } finally {

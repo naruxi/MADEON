@@ -1,12 +1,12 @@
-# dastool
+# MADEON
 
 Android 内核模块（.ko）装载与明文提取工具。
 
 界面两个页签：**刷入驱动** / **提取驱动**。纯平台 API，无第三方依赖，APK 37KB。
 
-**下载**：[Releases](https://github.com/naruxi/dastool/releases) → `dastool-1.3.apk`
+**下载**：[Releases](https://github.com/naruxi/MADEON/releases) → `MADEON-1.4.apk`
 
-作者：**酷安 @公子樱樱樱** ｜ 项目：[naruxi/dastool](https://github.com/naruxi/dastool)
+作者：**酷安 @公子樱樱樱** ｜ 项目：[naruxi/MADEON](https://github.com/naruxi/MADEON)
 
 > 仅供在自己拥有并已 root 的设备上做驱动调试 / 逆向学习。
 
@@ -64,9 +64,9 @@ Android 内核模块（.ko）装载与明文提取工具。
 gradle assembleDebug
 ```
 
-或直接推到 GitHub，`.github/workflows/apk.yml` 会自动编出 APK（artifact 名 `dastool-apk`）。
+或直接推到 GitHub，`.github/workflows/apk.yml` 会自动编出 APK（artifact 名 `MADEON-apk`）。
 
-工程里带了一个 `dastool.jks`（密码 `dastool123`），纯粹为了让 CI 每次出的包签名一致、能覆盖安装。**这是公开的测试密钥，不要用于任何正式用途**；要自己发布就换一个。
+工程里带了一个 `MADEON.jks`（密码 `MADEON123`），纯粹为了让 CI 每次出的包签名一致、能覆盖安装。**这是公开的测试密钥，不要用于任何正式用途**；要自己发布就换一个。
 
 ---
 
@@ -74,18 +74,18 @@ gradle assembleDebug
 
 | 文件 | 作用 |
 |---|---|
-| `app/src/main/java/com/dastool/MainActivity.java` | 全部界面与逻辑，约 400 行 |
-| `app/src/main/assets/dastool.sh` | 设备端 shell 主体：ev 装载、捕获控制、落盘 |
+| `app/src/main/java/com/MADEON/MainActivity.java` | 全部界面与逻辑，约 400 行 |
+| `app/src/main/assets/madeon.sh` | 设备端 shell 主体：ev 装载、捕获控制、落盘 |
 | `app/src/main/assets/evcap.ko` | 捕获模块，kprobe 挂 `load_module` |
 | `app/src/main/res/` | 纯 XML 界面（无 androidx） |
 
-`dastool.sh` 也可以完全脱离 App 在终端里用：
+`madeon.sh` 也可以完全脱离 App 在终端里用：
 
 ```bash
-su -c "sh /data/adb/dastool.sh"          # 菜单
-su -c "sh /data/adb/dastool.sh check"    # 自检
-su -c "sh /data/adb/dastool.sh load x.ko"
-su -c "sh /data/adb/dastool.sh cap on|save|off"
+su -c "sh /data/adb/madeon.sh"          # 菜单
+su -c "sh /data/adb/madeon.sh check"    # 自检
+su -c "sh /data/adb/madeon.sh load x.ko"
+su -c "sh /data/adb/madeon.sh cap on|save|off"
 ```
 
 ---
@@ -99,7 +99,7 @@ su -c "sh /data/adb/dastool.sh cap on|save|off"
 | `/data/local/tmp` 突然变空 | 某类驱动 init 里 `mount -t tmpfs` 盖住了 | `umount /data/local/tmp`，**不要重启** |
 | 应用 `exec("su")` 报 EACCES | KSU 是 late-load 的，`su` 只挂在 shell 的挂载命名空间，应用进程里没这个路径 | 重启一次 zygote，新起的应用进程即可看到 |
 | 捕获保存报"缓冲区是空的" | 点太早，目标程序还没走到 `load_module` | v1.1 起自动等 30 秒 |
-| 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `dastool.jks` |
+| 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `MADEON.jks` |
 
 ---
 

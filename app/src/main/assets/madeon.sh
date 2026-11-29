@@ -1,17 +1,17 @@
 #!/system/bin/sh
 # ============================================================================
-#  dastool - ev 装载驱动 + 内核捕获加密加载器的明文 ko
+#  MADEON - ev 装载驱动 + 内核捕获加密加载器的明文 ko
 #
 #  用法:
-#    sh dastool.sh            交互菜单
-#    sh dastool.sh check      环境自检
-#    sh dastool.sh load <ko>  用 ev 装载一个 ko
-#    sh dastool.sh cap on     装载捕获模块
-#    sh dastool.sh cap watch  等目标程序跑完, 自动把镜像存盘
-#    sh dastool.sh cap save [文件]  立刻把当前缓冲区存盘
-#    sh dastool.sh cap off    卸载捕获模块
+#    sh madeon.sh            交互菜单
+#    sh madeon.sh check      环境自检
+#    sh madeon.sh load <ko>  用 ev 装载一个 ko
+#    sh madeon.sh cap on     装载捕获模块
+#    sh madeon.sh cap watch  等目标程序跑完, 自动把镜像存盘
+#    sh madeon.sh cap save [文件]  立刻把当前缓冲区存盘
+#    sh madeon.sh cap off    卸载捕获模块
 #
-#  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
+#  必须 root 运行:  su -c "sh /data/adb/madeon.sh"
 # ============================================================================
 
 VERSION="1.2"
@@ -127,7 +127,7 @@ do_state() {
 
 do_check() {
 	hr
-	say "dastool $VERSION  设备自检"
+	say "MADEON $VERSION  设备自检"
 	hr
 
 	say "root:      $(id -u) / $(id -un 2>/dev/null)"
@@ -296,7 +296,7 @@ pick_ko() {
 menu() {
 	while :; do
 		hr
-		say " dastool $VERSION"
+		say " MADEON $VERSION"
 		hr
 		say "  1) 环境自检"
 		say "  2) 用 ev 装载驱动"
