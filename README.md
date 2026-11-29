@@ -2,9 +2,9 @@
 
 Android 内核模块（.ko）装载与明文提取工具。
 
-界面三步：**释放工具 → 装载驱动 → 捕获驱动镜像**。纯平台 API，无第三方依赖，APK 31KB。
+界面两个页签：**刷入驱动** / **提取驱动**。纯平台 API，无第三方依赖，APK 37KB。
 
-**下载**：[Releases](https://github.com/naruxi/dastool/releases) → `dastool-1.1.apk`
+**下载**：[Releases](https://github.com/naruxi/dastool/releases) → `dastool-1.2.apk`
 
 > 仅供在自己拥有并已 root 的设备上做驱动调试 / 逆向学习。
 
@@ -26,17 +26,28 @@ Android 内核模块（.ko）装载与明文提取工具。
 - 设备上存在提权程序，如 `/data/local/tmp/ev*`（工具会自动找）
 - 设备上有 `/data/local/tmp/kernelsu.ko`（作为 `ev` 的 bind 挂载目标，内容不会被改动）
 
-### 三步
+### 刷入驱动
 
-1. **释放到 /DATA/ADB** — 把内置的 `dastool.sh` 和 `evcap.ko` 写到 `/data/adb`
-2. **选择 KO 文件并装载** — 选一个 `.ko`，自动 bind 到 `kernelsu.ko` → 跑 `ev whitelist` → umount 还原 → 校验 md5
-3. **捕获驱动镜像** — 点「开启捕获」→ 去跑那个加密的 `.sh`（跑完会失败，没关系）→ 点「保存捕获」
+点「选择文件并装载」。
 
-捕获到的明文 ko 落在 `/data/adb/ko_capture/`，点最后一行按钮导出到 `/sdcard/Download`。
+- 选 `.ko` → 直接装
+- 选 `.sh` → **自动把包在里面的 ko 拆出来**再装（按 ELF 魔数定位、按节头表算边界，不会带上后面的 shell 尾巴）
+
+装载流程：bind 到 `kernelsu.ko` → 跑 `ev whitelist` → umount 还原 → 校验 md5，原文件一个字节都不动。
+
+### 提取驱动
+
+三步，按顺序点：
+
+1. **开启捕获** — 把捕获模块装进内核
+2. **去运行那个 .sh** — 切出去，用你平时的方式跑它。跑完报加载失败也没关系
+3. **保存并导出** — 自动等驱动到位，存盘，并导出到 `/sdcard/Download`
+
+拿到的就是它交给内核的明文 ko，可以直接拿去「刷入驱动」页签装。
 
 ### 怎么判断装载成功
 
-看输出里的 `kh_in_ret`：
+界面上会直接写「内核已放行 / 被内核拒绝」。底层的判据是 `kh_in_ret`：
 
 - `kh_in_ret=1` → **放行**
 - `kh_in_ret=0` → **被拒**（哈希不在白名单）
