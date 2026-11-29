@@ -14,7 +14,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.0"
+VERSION="1.2"
 VERBOSE="${DASTOOL_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -99,6 +99,10 @@ ev_load() {
 		warn "kernelsu.ko 内容异常！当前 $after（原 $before）"
 		warn "副本在 /data/adb/kernelsu_6.6.127.ko.bak，必要时手工拷回"
 	fi
+
+	# 给图形界面用的机器可读结果
+	echo "RESULT_KH=${kh#*=}"
+	echo "RESULT_INIT=$(grep -c 'init_module rc=0' "$evlog" 2>/dev/null)"
 	return $rc
 }
 
@@ -198,6 +202,7 @@ cap_save() {
 	fi
 
 	cat "$CAPPROC" > "$out" || die "写出失败: $out"
+	LAST_SAVED="$out"
 	ok "已保存 $out（$n 字节）"
 	say "  sha256:   $(sha256sum "$out" | cut -d' ' -f1)"
 	say "  name:     $(ko_field "$out" name)"
@@ -205,6 +210,40 @@ cap_save() {
 	hr
 	say "下一步可以直接用 ev 装载它:"
 	say "    sh $0 load $out"
+}
+
+# 给图形界面用：等缓冲 → 存盘 → 导出到 /sdcard/Download，并打印机器可读结果
+cap_auto() {
+	need_root
+	[ -e "$CAPPROC" ] || die "捕获通道没开，先点「开启捕获」"
+	say "等待目标程序把驱动交给内核（最多 30 秒）…"
+	i=0
+	n=0
+	while [ "$i" -lt 30 ]; do
+		n=$(cat "$CAPPROC" | wc -c)
+		n=$((n + 0))
+		[ "$n" -gt 0 ] && break
+		sleep 1
+		i=$((i + 1))
+	done
+	[ "$n" -gt 0 ] || die "没等到数据——目标程序没跑，或者它没走到装载这一步"
+
+	LAST_SAVED=""
+	cap_save >/dev/null
+	[ -n "$LAST_SAVED" ] || die "存盘失败"
+	[ -f "$LAST_SAVED" ] || die "存盘失败: $LAST_SAVED 不存在"
+
+	mkdir -p /sdcard/Download
+	cp -f "$LAST_SAVED" /sdcard/Download/ 2>/dev/null
+	dest="/sdcard/Download/$(basename "$LAST_SAVED")"
+	[ -f "$dest" ] || die "导出失败（/sdcard/Download 不可写？）"
+
+	ok "已捕获 $(wc -c < "$LAST_SAVED") 字节"
+	say "  文件: $dest"
+	echo "RESULT_SIZE=$(wc -c < "$LAST_SAVED")"
+	echo "RESULT_FILE=$(basename "$LAST_SAVED")"
+	echo "RESULT_SHA=$(sha256sum "$LAST_SAVED" | cut -c1-16)"
+	echo "RESULT_NAME=$(ko_field "$LAST_SAVED" name | cut -d= -f2)"
 }
 
 cap_watch() {
@@ -294,8 +333,9 @@ case "$1" in
 			on)    cap_on ;;
 			off)   cap_off ;;
 			save)  cap_save "$3" ;;
+			auto)  cap_auto ;;
 			watch) cap_watch ;;
-			*)     die "用法: cap on|off|save|watch" ;;
+			*)     die "用法: cap on|off|save|auto|watch" ;;
 		esac
 		;;
 	''|menu) menu ;;

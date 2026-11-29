@@ -1,277 +1,496 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F1419"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
+    <!-- ───────────── 顶栏 ───────────── -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="18dp"
+        android:paddingTop="16dp"
+        android:paddingRight="18dp"
+        android:paddingBottom="10dp">
 
-        <!-- 标题 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="dastool"
+                android:textColor="#4FC3F7"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="刷入驱动 · 提取驱动"
+                android:textColor="#6E8090"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <TextView
+            android:id="@+id/chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="dastool"
-            android:textColor="#4FC3F7"
-            android:textSize="26sp"
+            android:background="@drawable/bg_chip_bad"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:text="检测中…"
+            android:textColor="#FF8A80"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- ───────────── 两个页签 ───────────── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/tabFlash"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab_on"
+            android:gravity="center"
+            android:paddingTop="11dp"
+            android:paddingBottom="11dp"
+            android:text="刷入驱动"
+            android:textColor="#8ED0F5"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/tabCapture"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="内核驱动装载 · 加密镜像捕获"
-            android:textColor="#6E8090"
-            android:textSize="13sp" />
+            android:layout_marginLeft="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tab_off"
+            android:gravity="center"
+            android:paddingTop="11dp"
+            android:paddingBottom="11dp"
+            android:text="提取驱动"
+            android:textColor="#71828F"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- ───────────── 内容区 ───────────── -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ========== 页签一：刷入 ========== -->
+        <ScrollView
+            android:id="@+id/panelFlash"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="把一个驱动装进内核"
+                        android:textColor="#E3EDF3"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="选 .ko 直接装。\n选 .sh 会自动把包在里面的 ko 拆出来再装。\n\n装完原文件不动，驱动会自我隐身，看不到属于正常。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnLoad"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_btn_accent"
+                        android:text="选择文件并装载"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="结果"
+                        android:textColor="#E3EDF3"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/flashResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="还没装载过。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="失败了先看这里"
+                        android:textColor="#E3EDF3"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="「被内核拒绝」= 这台机器的内核白名单没放行，不是权限问题，别去查 SELinux。\n「内核版本不符」= 这个驱动是别的内核编的，多半装不上。\n「里面没有 ELF」= 你选的文件不是驱动包。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ========== 页签二：提取 ========== -->
+        <ScrollView
+            android:id="@+id/panelCapture"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="从加密的 .sh 里把驱动挖出来"
+                        android:textColor="#E3EDF3"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="有些驱动包不把 ko 放在磁盘上，运行时才解密后直接交给内核。\n这里在它交给内核的那一刻截一份下来。\n\n下面三步，按顺序点。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- 步骤 1 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:background="@drawable/bg_step"
+                            android:gravity="center"
+                            android:text="1"
+                            android:textColor="#8ED0F5"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="10dp"
+                            android:text="开启捕获"
+                            android:textColor="#E3EDF3"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="把捕获模块装进内核，它就位之后才能截到东西。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnCapOn"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_btn"
+                        android:text="开启捕获"
+                        android:textColor="#CFE0EB"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <!-- 步骤 2 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:background="@drawable/bg_step"
+                            android:gravity="center"
+                            android:text="2"
+                            android:textColor="#8ED0F5"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="10dp"
+                            android:text="去运行那个 .sh"
+                            android:textColor="#E3EDF3"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="切出去，用你平时的方式把那个加密的 .sh 跑起来。\n它大概率会报加载失败——不用管，我们要的就是它解密出来的那份东西。\n跑完回来点第三步。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- 步骤 3 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:background="@drawable/bg_step"
+                            android:gravity="center"
+                            android:text="3"
+                            android:textColor="#8ED0F5"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="10dp"
+                            android:text="保存并导出"
+                            android:textColor="#E3EDF3"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="自动等驱动到位，存盘，并导出到 Download 文件夹。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnCapSave"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_btn_accent"
+                        android:text="保存并导出"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <!-- 结果 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="结果"
+                        android:textColor="#E3EDF3"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/capResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="还没提取过。"
+                        android:textColor="#8FA3B3"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnCapOff"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="6dp"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:text="重置捕获（清空当前的缓冲）"
+                    android:textColor="#5C6E7C"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <!-- ───────────── 运行日志（默认收起） ───────────── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#0B1116"
+        android:orientation="vertical"
+        android:paddingLeft="14dp"
+        android:paddingTop="6dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/chip"
-                android:layout_width="wrap_content"
+                android:id="@+id/btnLogToggle"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_chip_bad"
-                android:paddingLeft="12dp"
-                android:paddingTop="5dp"
-                android:paddingRight="12dp"
-                android:paddingBottom="5dp"
-                android:text="root 未检测"
-                android:textColor="#FF8A80"
+                android:layout_weight="1"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="运行日志  ▾"
+                android:textColor="#6E8090"
                 android:textSize="12sp" />
 
             <TextView
-                android:id="@+id/btnRecheck"
+                android:id="@+id/btnClear"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="12dp"
                 android:padding="6dp"
-                android:text="重新检测"
-                android:textColor="#4FC3F7"
-                android:textSize="12sp" />
+                android:text="清屏"
+                android:textColor="#4A5A66"
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- ① 释放工具 -->
-        <LinearLayout
+        <ScrollView
+            android:id="@+id/scroll"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
+            android:layout_height="150dp"
+            android:background="@drawable/bg_log"
+            android:padding="10dp"
+            android:visibility="gone">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="① 释放工具文件"
-                android:textColor="#E3EDF3"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
+                android:id="@+id/log"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="把 dastool.sh、evcap.ko 写到 /data/adb。首次安装或更新版本后点一次。"
-                android:textColor="#8FA3B3"
-                android:textSize="12sp"
-                android:lineSpacingExtra="3dp" />
-
-            <Button
-                android:id="@+id/btnInstall"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn"
-                android:text="释放到 /data/adb"
-                android:textColor="#CFE0EB"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- ② 装载驱动 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="② 装载驱动"
-                android:textColor="#E3EDF3"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="选一个 .ko。会自动 bind 到 kernelsu.ko 走 ev 白名单，装完立刻还原，原文件不会被改动。\n判断结果看输出里的 kh_in_ret：1=放行，0=被拒。装完 lsmod 看不到是正常的（驱动会自我隐身）。"
-                android:textColor="#8FA3B3"
-                android:textSize="12sp"
-                android:lineSpacingExtra="3dp" />
-
-            <Button
-                android:id="@+id/btnLoad"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn_accent"
-                android:text="选择 ko 文件并装载"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- ③ 捕获 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="③ 捕获驱动镜像"
-                android:textColor="#E3EDF3"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="顺序：开启捕获 → 运行那个加密的 .sh（跑完会失败，没关系）→ 保存捕获。\n拿到的是它交给内核的明文 ko，可以直接拿去装载。"
-                android:textColor="#8FA3B3"
-                android:textSize="12sp"
-                android:lineSpacingExtra="3dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnCapOn"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn"
-                    android:text="开启捕获"
-                    android:textColor="#CFE0EB"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnCapSave"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn"
-                    android:text="保存捕获"
-                    android:textColor="#CFE0EB"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnCapOff"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn"
-                    android:text="关闭捕获"
-                    android:textColor="#CFE0EB"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnExport"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_btn"
-                android:text="把捕获到的 ko 导出到 /sdcard/Download"
-                android:textColor="#CFE0EB"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- 输出 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="输出"
-                    android:textColor="#E3EDF3"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnClear"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="6dp"
-                    android:text="清屏"
-                    android:textColor="#4FC3F7"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <ScrollView
-                android:id="@+id/scroll"
-                android:layout_width="match_parent"
-                android:layout_height="240dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_log"
-                android:padding="10dp">
-
-                <TextView
-                    android:id="@+id/log"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:lineSpacingExtra="2dp"
-                    android:textColor="#C9DAE5"
-                    android:textIsSelectable="true"
-                    android:textSize="11sp" />
-            </ScrollView>
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:layout_marginBottom="20dp"
-            android:gravity="center"
-            android:text="仅供自有设备使用"
-            android:textColor="#43525F"
-            android:textSize="11sp" />
-
+                android:fontFamily="monospace"
+                android:lineSpacingExtra="2dp"
+                android:textColor="#A9BECB"
+                android:textIsSelectable="true"
+                android:textSize="10sp" />
+        </ScrollView>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
