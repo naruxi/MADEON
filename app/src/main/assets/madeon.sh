@@ -15,7 +15,7 @@
 # ============================================================================
 
 VERSION="1.2"
-VERBOSE="${DASTOOL_VERBOSE:-}"
+VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
 CAPKO=/data/adb/evcap.ko
@@ -33,7 +33,7 @@ need_root() {
 	[ "$(id -u)" = "0" ] || die "需要 root：su -c \"sh $0 $*\""
 }
 
-# 98260 提权工具和 ev 是同一个程序，只是名字不同（exploit-vivo / ev / ev853237 …）。
+# 提权工具和 ev 是同一个程序，只是叫法不同。
 # 所以提权完的人手上已经有一份，这里把常见名字都扫一遍。
 find_ev() {
 	for p in \
@@ -54,12 +54,12 @@ find_ev() {
 	return 1
 }
 
-# 老版提权器（OS6 那批 62KB 的）只有 wait/sites，没有 whitelist，得拦下来提示换新版
+# 只带提权、不带放行功能的旧版本没有 whitelist 子命令，得拦下来提示换新版
 ev_has_whitelist() {
 	grep -aq 'whitelist' "$1" 2>/dev/null
 }
 
-# 提权完那个 exploit-vivo 会常驻在后台，占着内核的 tracefs 接口，
+# 提权完那个进程会常驻在后台，占着内核的 tracefs 接口，
 # 后面再来的 whitelist 就会一直 [plant] failed after retries。
 # KSU 已经在跑的时候可以安全清掉它（root 由 KSU 提供，不靠它了）；
 # KSU 没在跑就千万别动——那会儿 root 就是它给的。
@@ -113,7 +113,7 @@ ev_load() {
 		fi
 		load_via_ev "$target" "$ev"
 	else
-		say "没找到 ev（/data/local/tmp/exploit-vivo 或 ev*）"
+		say "没找到 ev（/data/local/tmp/ 下常见名字都试过了）"
 		load_plain "$target"
 	fi
 }
