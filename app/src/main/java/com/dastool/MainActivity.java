@@ -31,6 +31,9 @@ public class MainActivity extends Activity {
 
     private static final int REQ_FILE = 1001;
 
+    private static final String PROJECT_URL = "https://github.com/naruxi/dastool";
+    private static final String AUTHOR_ID = "@公子樱樱樱";
+
     private static final int TAB_FLASH = 0;
     private static final int TAB_CAPTURE = 1;
 
@@ -85,7 +88,10 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnCapSave).setOnClickListener(v -> doCapSave());
         findViewById(R.id.btnCapOff).setOnClickListener(v -> doCapOff());
 
-        log("dastool 1.2\n");
+        findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
+        findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
+
+        log("dastool 1.3\n");
         startup();
     }
 
@@ -104,6 +110,27 @@ public class MainActivity extends Activity {
         logOpen = !logOpen;
         scrollLog.setVisibility(logOpen ? View.VISIBLE : View.GONE);
         btnLogToggle.setText(logOpen ? "运行日志  ▴" : "运行日志  ▾");
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            log("[x] 打不开链接：" + url + "\n");
+        }
+    }
+
+    private void copyAuthor() {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("酷安", AUTHOR_ID));
+                log("[i] 已复制酷安账号 " + AUTHOR_ID + "\n");
+            }
+        } catch (Exception e) {
+            log("[i] 作者酷安 " + AUTHOR_ID + "\n");
+        }
     }
 
     // ──────────────────────────────────────────────────────── 启动自检 ──
