@@ -1,0 +1,97 @@
+# dastool
+
+Android 内核模块（.ko）装载与明文提取工具。
+
+界面三步：**释放工具 → 装载驱动 → 捕获驱动镜像**。纯平台 API，无第三方依赖，APK 31KB。
+
+> 仅供在自己拥有并已 root 的设备上做驱动调试 / 逆向学习。
+
+---
+
+## 它解决的两个问题
+
+**一、在被内核防护拦着的机器上装载 .ko。** 某些厂商内核（如 vivo 的 `hks-dfd`）会用哈希白名单挡 `init_module`，用户态 root 写不进白名单节点（`/sys/kernel/bsp_security/{khs_num,write_hash}` 一律 `EINVAL`，不是权限问题，是凭据上下文校验）。工具走的是现成的提权程序 `ev` 的 `whitelist` 子命令——它伪造内核凭据，能从内核上下文写入白名单。
+
+**二、从"不落地"的加密加载器里取出明文 ko。** 有些驱动包是 51MB 的加密 .sh，按页解密进 `secretmem`，窗口只有 200ms，跑起来还会关 USB 调试。用户态手段（冻结进程、读 `/proc/pid/mem`、seccomp TRAP、mmap 巡检、ptrace）全部走死。工具换了个位置：**在内核里等它**——`load_module(struct load_info *info, ...)` 入口处 `info->hdr` 已经是解密完、vermagic 改好的完整镜像，一个 kprobe 抄进预分配缓冲，用户态从 `/proc` 读出来。没有竞态，没有窗口。
+
+---
+
+## 用法
+
+### 前置
+
+- 已 root（KernelSU / SukiSU / ReZukiSU 均可）
+- 设备上存在提权程序，如 `/data/local/tmp/ev*`（工具会自动找）
+- 设备上有 `/data/local/tmp/kernelsu.ko`（作为 `ev` 的 bind 挂载目标，内容不会被改动）
+
+### 三步
+
+1. **释放到 /DATA/ADB** — 把内置的 `dastool.sh` 和 `evcap.ko` 写到 `/data/adb`
+2. **选择 KO 文件并装载** — 选一个 `.ko`，自动 bind 到 `kernelsu.ko` → 跑 `ev whitelist` → umount 还原 → 校验 md5
+3. **捕获驱动镜像** — 点「开启捕获」→ 去跑那个加密的 `.sh`（跑完会失败，没关系）→ 点「保存捕获」
+
+捕获到的明文 ko 落在 `/data/adb/ko_capture/`，点最后一行按钮导出到 `/sdcard/Download`。
+
+### 怎么判断装载成功
+
+看输出里的 `kh_in_ret`：
+
+- `kh_in_ret=1` → **放行**
+- `kh_in_ret=0` → **被拒**（哈希不在白名单）
+
+**不要用 `lsmod` 判断。** 这类驱动（虚拟触控、内存改写类）装完会自我注销，`/proc/modules` 和 `/sys/module` 里都看不见，但驱动实际在跑。也不要信 `ev` 自己打的 `KSU_LOADED`——它只检查 `/proc/modules` 里有没有 `kernelsu`，而 kernelsu 是常驻的，所以永远为真。
+
+---
+
+## 构建
+
+```bash
+gradle assembleDebug
+```
+
+或直接推到 GitHub，`.github/workflows/apk.yml` 会自动编出 APK（artifact 名 `dastool-apk`）。
+
+工程里带了一个 `dastool.jks`（密码 `dastool123`），纯粹为了让 CI 每次出的包签名一致、能覆盖安装。**这是公开的测试密钥，不要用于任何正式用途**；要自己发布就换一个。
+
+---
+
+## 文件说明
+
+| 文件 | 作用 |
+|---|---|
+| `app/src/main/java/com/dastool/MainActivity.java` | 全部界面与逻辑，约 400 行 |
+| `app/src/main/assets/dastool.sh` | 设备端 shell 主体：ev 装载、捕获控制、落盘 |
+| `app/src/main/assets/evcap.ko` | 捕获模块，kprobe 挂 `load_module` |
+| `app/src/main/res/` | 纯 XML 界面（无 androidx） |
+
+`dastool.sh` 也可以完全脱离 App 在终端里用：
+
+```bash
+su -c "sh /data/adb/dastool.sh"          # 菜单
+su -c "sh /data/adb/dastool.sh check"    # 自检
+su -c "sh /data/adb/dastool.sh load x.ko"
+su -c "sh /data/adb/dastool.sh cap on|save|off"
+```
+
+---
+
+## 踩过的坑
+
+| 现象 | 真实原因 | 处理 |
+|---|---|---|
+| `errno=1 EPERM` | `kh_in_ret=0`，哈希不在白名单，跟 SELinux 无关 | 走 `ev whitelist`，别看 SELinux 审计 |
+| 装完 `lsmod` 看不到 | 驱动自我注销，属正常 | 用 `kh_in_ret` 判断，别重复装 |
+| `/data/local/tmp` 突然变空 | 某类驱动 init 里 `mount -t tmpfs` 盖住了 | `umount /data/local/tmp`，**不要重启** |
+| 应用 `exec("su")` 报 EACCES | KSU 是 late-load 的，`su` 只挂在 shell 的挂载命名空间，应用进程里没这个路径 | 重启一次 zygote，新起的应用进程即可看到 |
+| 捕获保存报"缓冲区是空的" | 点太早，目标程序还没走到 `load_module` | v1.1 起自动等 30 秒 |
+| 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `dastool.jks` |
+
+---
+
+## 已验证
+
+在 vivo V2405A（内核 6.6.127）上实测：
+
+- 装载任意 ko：`kh_in_ret=1`
+- 从 51MB 加密加载器里捕获明文驱动：122112 字节，两次运行 sha256 完全一致（`ffe8747e9392d031...`）
+- 捕获模块对 `info->hdr` 做三重校验（内核地址 / 长度 4096~16M / 前 4 字节 `\x7fELF`），校验不过直接跳过，不会读飞 panic

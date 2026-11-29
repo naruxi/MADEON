@@ -1,0 +1,12 @@
+# gradle / android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 但保留 APK 内置的捕获模块
+!app/src/main/assets/evcap.ko
