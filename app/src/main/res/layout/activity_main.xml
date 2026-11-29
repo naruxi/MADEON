@@ -537,7 +537,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="技术灵感来自 mu667"
-            android:textColor="#3E4B56"
+            android:textColor="#5F6E7A"
             android:textSize="10sp" />
     </LinearLayout>
 </LinearLayout>
