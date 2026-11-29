@@ -2,9 +2,9 @@
 
 Android 内核模块（.ko）装载与明文提取工具。
 
-界面两个页签：**刷入驱动** / **提取驱动**。纯平台 API，无第三方依赖，APK 37KB。
+界面两个页签：**刷入驱动** / **提取驱动**。纯平台 API，无第三方依赖，APK 不到 40KB。
 
-**下载**：[Releases](https://github.com/naruxi/MADEON/releases) → `MADEON-1.5.apk`
+**下载**：[Releases](https://github.com/naruxi/MADEON/releases) → 最新 `MADEON-*.apk`
 
 作者：**酷安 @公子樱樱樱** ｜ 项目：[naruxi/MADEON](https://github.com/naruxi/MADEON)
 
@@ -14,7 +14,7 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 ## 致谢
 
-**技术灵感来自 mu667。** 内核侧的注入思路、`hks-dfd` 白名单的绕过方式，来自对 mu667 发布的工具（Moon）的学习与对照分析。
+**技术灵感来自 mu667。** 感谢其在相关方向的公开工作。
 
 本仓库不包含任何提权二进制——`ev` 需要自备，放到 `/data/local/tmp/` 即可（工具会自动找 `ev*`）。
 
@@ -41,11 +41,11 @@ Android 内核模块（.ko）装载与明文提取工具。
 CVE-2026-98260 的提权工具和 `ev` 是**同一个程序的两个名字**，只差运行参数：
 
 ```
-exploit-vivo            ← 拿 root（你提权时跑的就是这个）
-exploit-vivo whitelist  ← 给驱动放行（工具内部就是这么调的）
+<提权工具>            ← 拿 root（你提权时跑的就是这个）
+<提权工具> whitelist  ← 给驱动放行（工具内部就是这么调的）
 ```
 
-工具会自动在 `/data/local/tmp/` 和 `/data/adb/` 下找：`ev`、`ev853237`、`exploit-vivo` 等常见名字。
+工具会自动在 `/data/local/tmp/` 和 `/data/adb/` 下按常见名字扫描（`ev*` 等）。
 找到后会检查它带不带 `whitelist` 功能——只有提权、不带放行功能的老版本会被拦下并提示换新版。
 
 > 本仓库**不分发**这个二进制。找不到它时，vivo 上装载一律 `errno=1 EPERM`，工具会直接告诉你去哪放。
@@ -87,7 +87,7 @@ exploit-vivo whitelist  ← 给驱动放行（工具内部就是这么调的）
 - `kh_in_ret=1` → **放行**
 - `kh_in_ret=0` → **被拒**（哈希不在白名单）
 
-**不要用 `lsmod` 判断。** 这类驱动（虚拟触控、内存改写类）装完会自我注销，`/proc/modules` 和 `/sys/module` 里都看不见，但驱动实际在跑。也不要信 `ev` 自己打的 `KSU_LOADED`——它只检查 `/proc/modules` 里有没有 `kernelsu`，而 kernelsu 是常驻的，所以永远为真。
+**不要用 `lsmod` 判断。** 这类驱动装完会自我注销，`/proc/modules` 和 `/sys/module` 里都看不见，但驱动实际在跑。也不要信 `ev` 自己打的 `KSU_LOADED`——它只检查 `/proc/modules` 里有没有 `kernelsu`，而 kernelsu 是常驻的，所以永远为真。
 
 ---
 
@@ -99,7 +99,7 @@ gradle assembleDebug
 
 或直接推到 GitHub，`.github/workflows/apk.yml` 会自动编出 APK（artifact 名 `MADEON-apk`）。
 
-工程里带了一个 `MADEON.jks`（密码 `MADEON123`），纯粹为了让 CI 每次出的包签名一致、能覆盖安装。**这是公开的测试密钥，不要用于任何正式用途**；要自己发布就换一个。
+工程里带了一个 `madeon.jks`（口令在 `app/build.gradle` 里），纯粹为了让 CI 每次出的包签名一致、能覆盖安装。**这是公开的测试密钥，不要用于任何正式用途**；要自己发布就换一个。
 
 ---
 
@@ -107,7 +107,7 @@ gradle assembleDebug
 
 | 文件 | 作用 |
 |---|---|
-| `app/src/main/java/com/MADEON/MainActivity.java` | 全部界面与逻辑，约 400 行 |
+| `app/src/main/java/com/madeon/MainActivity.java` | 全部界面与逻辑，约 400 行 |
 | `app/src/main/assets/madeon.sh` | 设备端 shell 主体：ev 装载、捕获控制、落盘 |
 | `app/src/main/assets/evcap.ko` | 捕获模块，kprobe 挂 `load_module` |
 | `app/src/main/res/` | 纯 XML 界面（无 androidx） |
@@ -129,7 +129,7 @@ su -c "sh /data/adb/madeon.sh cap on|save|off"
 |---|---|---|
 | `errno=1 EPERM` | `kh_in_ret=0`，哈希不在白名单，跟 SELinux 无关 | 走 `ev whitelist`，别看 SELinux 审计 |
 | 装完 `lsmod` 看不到 | 驱动自我注销，属正常 | 用 `kh_in_ret` 判断，别重复装 |
-| `/data/local/tmp` 突然变空 | 某类驱动 init 里 `mount -t tmpfs` 盖住了 | `umount /data/local/tmp`，**不要重启** |
+| `/data/local/tmp` 突然变空 | 某些驱动会在 init 里挂 tmpfs 盖住目录 | `umount /data/local/tmp`，**不要重启** |
 | 应用 `exec("su")` 报 EACCES | KSU 是 late-load 的，`su` 只挂在 shell 的挂载命名空间，应用进程里没这个路径 | 重启一次 zygote，新起的应用进程即可看到 |
 | 捕获保存报"缓冲区是空的" | 点太早，目标程序还没走到 `load_module` | v1.1 起自动等 30 秒 |
 | 装不上去，签名冲突 | CI 每次生成新 debug 密钥 | 已固化 `madeon.jks` |
