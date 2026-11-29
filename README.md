@@ -4,6 +4,8 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 界面三步：**释放工具 → 装载驱动 → 捕获驱动镜像**。纯平台 API，无第三方依赖，APK 31KB。
 
+**下载**：[Releases](https://github.com/naruxi/dastool/releases) → `dastool-1.1.apk`
+
 > 仅供在自己拥有并已 root 的设备上做驱动调试 / 逆向学习。
 
 ---
