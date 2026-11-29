@@ -192,7 +192,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:lineSpacingExtra="4dp"
-                        android:text="「被内核拒绝」= 这台机器的内核白名单没放行，不是权限问题，别去查 SELinux。\n「内核版本不符」= 这个驱动是别的内核编的，多半装不上。\n「里面没有 ELF」= 你选的文件不是驱动包。"
+                        android:text="「被内核拒绝」= 这台机器的内核白名单没放行，不是权限问题，别去查 SELinux。\n「内核版本不符」= 这个驱动是别的内核编的，多半装不上。\n「不是 .ko」= 你选的文件不是驱动。如果是加密的 .sh，先去「提取驱动」页签把它抓出来。"
                         android:textColor="#8FA3B3"
                         android:textSize="12sp" />
                 </LinearLayout>
