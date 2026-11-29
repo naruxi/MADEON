@@ -46,7 +46,7 @@ exploit-vivo whitelist  ← 给驱动放行（工具内部就是这么调的）
 ```
 
 工具会自动在 `/data/local/tmp/` 和 `/data/adb/` 下找：`ev`、`ev853237`、`exploit-vivo` 等常见名字。
-找到后会检查它带不带 `whitelist` 功能——老版提权器（OS6 那批 62KB，只有 `wait`/`sites`）会被拦下并提示换新版。
+找到后会检查它带不带 `whitelist` 功能——只有提权、不带放行功能的老版本会被拦下并提示换新版。
 
 > 本仓库**不分发**这个二进制。找不到它时，vivo 上装载一律 `errno=1 EPERM`，工具会直接告诉你去哪放。
 
