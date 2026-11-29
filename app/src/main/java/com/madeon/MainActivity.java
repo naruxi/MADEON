@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 1.7\n");
+        log("MADEON 1.8\n");
         startup();
     }
 

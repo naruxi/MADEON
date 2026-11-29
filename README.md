@@ -36,10 +36,19 @@ Android 内核模块（.ko）装载与明文提取工具。
 
 **1. 必须已 root。** 自己的 KSU / SukiSU / ReZukiSU 都行。
 
-**2. 必须自备 `ev`，放到 `/data/local/tmp/`。**
-名字认 `ev`、`ev853237` 这类（`ev*` 都会扫）。本仓库**不分发**它 —— 那是提权工具，
-而且按机型和内核版本单独适配，不是通用件。
-缺了它，vivo 上装载一律 `errno=1 EPERM`，工具也会直接告诉你。
+**2. 不需要额外准备 `ev` —— 提权用的那个工具本身就是 `ev`。**
+
+CVE-2026-98260 的提权工具和 `ev` 是**同一个程序的两个名字**，只差运行参数：
+
+```
+exploit-vivo            ← 拿 root（你提权时跑的就是这个）
+exploit-vivo whitelist  ← 给驱动放行（工具内部就是这么调的）
+```
+
+工具会自动在 `/data/local/tmp/` 和 `/data/adb/` 下找：`ev`、`ev853237`、`exploit-vivo` 等常见名字。
+找到后会检查它带不带 `whitelist` 功能——老版提权器（OS6 那批 62KB，只有 `wait`/`sites`）会被拦下并提示换新版。
+
+> 本仓库**不分发**这个二进制。找不到它时，vivo 上装载一律 `errno=1 EPERM`，工具会直接告诉你去哪放。
 
 **3. 占位文件不用管。**
 `ev` 写死了读 `/data/local/tmp/kernelsu.ko`，但那只是个挂载点：

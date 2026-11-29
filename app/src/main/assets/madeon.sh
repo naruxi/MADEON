@@ -33,15 +33,30 @@ need_root() {
 	[ "$(id -u)" = "0" ] || die "需要 root：su -c \"sh $0 $*\""
 }
 
+# 98260 提权工具和 ev 是同一个程序，只是名字不同（exploit-vivo / ev / ev853237 …）。
+# 所以提权完的人手上已经有一份，这里把常见名字都扫一遍。
 find_ev() {
-	for p in /data/local/tmp/ev /data/adb/ev; do
+	for p in \
+		/data/local/tmp/ev \
+		/data/adb/ev \
+		/data/local/tmp/exploit-vivo \
+		/data/adb/exploit-vivo \
+		/data/local/tmp/exploit_vivo \
+		/data/adb/exploit_vivo
+	do
 		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
 	done
-	for p in /data/local/tmp/ev[0-9]*; do
-		case "$p" in *.log) continue ;; esac
+	for p in /data/local/tmp/ev[0-9]* /data/local/tmp/ev_* /data/adb/ev[0-9]* /data/adb/ev_* \
+	         /data/local/tmp/exploit-vivo* /data/adb/exploit-vivo*; do
+		case "$p" in *.log|*.txt|*.json) continue ;; esac
 		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
 	done
 	return 1
+}
+
+# 老版提权器（OS6 那批 62KB 的）只有 wait/sites，没有 whitelist，得拦下来提示换新版
+ev_has_whitelist() {
+	grep -aq 'whitelist' "$1" 2>/dev/null
 }
 
 md5of() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
@@ -64,8 +79,16 @@ ev_load() {
 	say "目标:      $target"
 
 	if ev=$(find_ev); then
+		say "ev:        $ev"
+		if ! ev_has_whitelist "$ev"; then
+			warn "这个 ev 没有 whitelist 功能（多半是老版提权器，只带 wait/sites）"
+			warn "换一个新版 98260 工具再试，或者把它改名放到 /data/local/tmp/ev"
+			load_plain "$target"
+			return $?
+		fi
 		load_via_ev "$target" "$ev"
 	else
+		say "没找到 ev（/data/local/tmp/exploit-vivo 或 ev*）"
 		load_plain "$target"
 	fi
 }
@@ -159,6 +182,7 @@ do_state() {
 	echo "root=$(id -u)"
 	ev=$(find_ev 2>/dev/null)
 	echo "ev=${ev:-none}"
+	[ -n "$ev" ] && { ev_has_whitelist "$ev" && echo "ev_wl=1" || echo "ev_wl=0"; }
 	if [ -f "$REAL" ]; then
 		echo "kernelsu=$(md5of "$REAL")"
 	else
