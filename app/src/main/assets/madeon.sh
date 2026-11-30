@@ -207,8 +207,22 @@ load_via_ev() {
 
 	mount --bind "$target" "$REAL" || die "bind 挂载失败"
 	evlog="$EVLOG"
-	( cd /data/local/tmp && "$ev" whitelist ) >"$evlog" 2>&1
+	# ev 自检 50 次 kread，内核不匹配时会一路卡住（曾见残留进程 park 死）。
+	# 外层限时，超时就杀掉走兜底，别让界面干等 4 分钟。
+	( cd /data/local/tmp && timeout 45 "$ev" whitelist ) >"$evlog" 2>&1
 	rc=$?
+	if [ "$rc" = "124" ]; then
+		warn "ev 超时（45s），内核读取卡住，转其他通道"
+		# timeout 杀的是子进程组里的 ev；兜底按 comm 精确清，防 park 残留占接口
+		# （不用 pkill -f，那会误杀命令行里提到这串字的 shell）
+		for d in /proc/[0-9]*; do
+			[ -r "$d/comm" ] || continue
+			c=$(head -1 "$d/comm" 2>/dev/null)
+			case "$c" in
+				exploit-vivo*|ev|ev[0-9]*) kill -9 "${d#/proc/}" 2>/dev/null ;;
+			esac
+		done
+	fi
 
 	# hks-dfd 的放行标志：1=放行, 0=拒绝
 	kh=$(dmesg 2>/dev/null | grep -o 'kh_in_ret=[0-9]*' | tail -1)

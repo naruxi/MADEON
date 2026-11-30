@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
                 }
                 log("已暂存 " + f.length() + " 字节，开始装载…\n");
 
-                String out = exec("sh /data/adb/madeon.sh load " + f.getAbsolutePath(), 240000);
+                String out = exec("sh /data/adb/madeon.sh load " + f.getAbsolutePath(), 180000);
                 if (out == null) {
                     setResult(flashResult, false, "没有响应，root 可能没授权。");
                     return;
