@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.6"
+VERSION="1.7"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -76,7 +76,7 @@ reap_stale_daemon() {
 		[ -n "$argv0" ] || continue
 		base=${argv0##*/}
 		case "$base" in
-			exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*) ;;
+			exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) ;;
 			*) continue ;;
 		esac
 		pid=${d#/proc/}
@@ -265,10 +265,40 @@ load_via_x200() {
 	[ -n "$name" ] || name=ko
 	say "模块名:    $name"
 
+	# 这工具装完会停在那儿不退出（park），必须限时，否则界面会一直卡着
 	xlog=/data/adb/.x200_last.log
+	: > "$xlog"
 	( cd /data/local/tmp 2>/dev/null || cd /data/adb
-	  PYB110_KO="$target" PYB110_MODNAME="$name" "$tool" --auto ) >"$xlog" 2>&1
-	rc=$?
+	  PYB110_KO="$target" PYB110_MODNAME="$name" "$tool" --auto ) >"$xlog" 2>&1 &
+	pid=$!
+
+	i=0
+	while [ "$i" -lt 90 ]; do
+		[ -e "$CAPPROC" ] && break
+		grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && break
+		[ -d "/sys/module/$name" ] && break
+		kill -0 "$pid" 2>/dev/null || break
+		sleep 1
+		i=$((i + 1))
+	done
+	kill -9 "$pid" 2>/dev/null
+
+	# park 的残留会占住内核接口，清掉（只认 argv[0]，别误杀 shell）
+	n=0
+	for d in /proc/[0-9]*; do
+		[ -r "$d/cmdline" ] || continue
+		a=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
+		[ -n "$a" ] || continue
+		case "${a##*/}" in
+			x200_auto*|auto_plant*) ;;
+			*) continue ;;
+		esac
+		cp=${d#/proc/}
+		[ "$cp" = "$$" ] && continue
+		kill -9 "$cp" 2>/dev/null && n=$((n + 1))
+	done
+	[ "$n" -gt 0 ] && say "清掉 $n 个残留进程"
+	say "耗时 ${i}s"
 
 	grep -aE 'whitelist|\[load\]|LATE_LOAD|X200|init_module|plant|fail' "$xlog" 2>/dev/null | tail -6
 	say "（完整输出: $xlog）"
