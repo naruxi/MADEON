@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.7"
+VERSION="1.8"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -70,11 +70,14 @@ reap_stale_daemon() {
 	grep -q '^kernelsu ' /proc/modules 2>/dev/null || return 0
 	n=0
 	for d in /proc/[0-9]*; do
-		[ -r "$d/cmdline" ] || continue
-		# 只看 argv[0]（程序名）。整条命令行里只是"提到"这几个字的 shell 不能误杀。
-		argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
-		[ -n "$argv0" ] || continue
-		base=${argv0##*/}
+		# argv[0] 优先；setsid 脱离的进程 cmdline 可能为空，这时退回 /proc/PID/comm
+		base=
+		if [ -r "$d/cmdline" ]; then
+			argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
+			[ -n "$argv0" ] && base=${argv0##*/}
+		fi
+		[ -z "$base" ] && [ -r "$d/comm" ] && base=$(head -1 "$d/comm" 2>/dev/null)
+		[ -z "$base" ] && continue
 		case "$base" in
 			exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) ;;
 			*) continue ;;
@@ -286,9 +289,12 @@ load_via_x200() {
 	# park 的残留会占住内核接口，清掉（只认 argv[0]，别误杀 shell）
 	n=0
 	for d in /proc/[0-9]*; do
-		[ -r "$d/cmdline" ] || continue
-		a=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
-		[ -n "$a" ] || continue
+		a=
+		if [ -r "$d/cmdline" ]; then
+			a=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
+		fi
+		[ -z "$a" ] && [ -r "$d/comm" ] && a=$(head -1 "$d/comm" 2>/dev/null)
+		[ -z "$a" ] && continue
 		case "${a##*/}" in
 			x200_auto*|auto_plant*) ;;
 			*) continue ;;
