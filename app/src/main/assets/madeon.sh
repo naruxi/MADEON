@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.9"
+VERSION="2.0"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -280,7 +280,8 @@ load_via_x200() {
 
 	i=0
 	while [ "$i" -lt 90 ]; do
-		[ -e "$CAPPROC" ] && break
+		# 只认目标模块进内核，不能用 $CAPPROC（捕获模块接口）——
+		# 它在跑时会让轮询第一次就 break，把刚启动的工具 kill 掉。
 		grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && break
 		[ -d "/sys/module/$name" ] && break
 		kill -0 "$pid" 2>/dev/null || break
@@ -312,12 +313,11 @@ load_via_x200() {
 	grep -aE 'whitelist|\[load\]|LATE_LOAD|X200|init_module|plant|fail' "$xlog" 2>/dev/null | tail -6
 	say "（完整输出: $xlog）"
 
-	# 判断成功：先看通道文件，再看模块在不在内核里
+	# 判断成功：只认目标模块自己进没进内核。
+	# 绝不能用 $CAPPROC（/proc/opensesame_cap）——那是捕获模块的接口，
+	# 只要它在跑，装任何 ko 都会"秒成功"，实际一个都没装进去。
 	st=0
-	[ -e "$CAPPROC" ] && st=1
-	if [ "$st" = "0" ] && grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null; then
-		st=1
-	fi
+	grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && st=1
 	[ "$st" = "0" ] && [ -d "/sys/module/$name" ] && st=1
 
 	if [ "$st" = "1" ]; then
