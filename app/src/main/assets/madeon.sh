@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.8"
+VERSION="1.9"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -250,7 +250,10 @@ load_via_ev() {
 # x200_auto（别人那份提权工具）：它内部写死了多个内核版本的适配，
 # 而且用 PYB110_KO 指定要装的模块，所以换台机器不用等新版，直接指过去就行。
 find_x200() {
-	for p in /data/local/tmp/x200_auto /data/local/tmp/auto_plant \
+	# 优先用 APK 内置的补丁版（park 改成 _exit，装完不残留）。
+	# 它在专用路径，不覆盖用户自己那份 /data/local/tmp/x200_auto。
+	for p in /data/local/tmp/x200_auto_madeon \
+	         /data/local/tmp/x200_auto /data/local/tmp/auto_plant \
 	         /data/adb/x200_auto /data/adb/auto_plant; do
 		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
 	done

@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 2.6\n");
+        log("MADEON 3.0\n");
         startup();
     }
 
@@ -187,18 +187,23 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** 把内置脚本与捕获模块写到 /data/adb。返回 "OK" 或 "ERR..."。 */
+    /** 把内置脚本与捕获模块写到 /data/adb，补丁版 x200_auto 写到专用路径。返回 "OK" 或 "ERR..."。 */
     private String release(boolean verbose) {
         File cache = getCacheDir();
         if (!stage("madeon.sh", new File(cache, "madeon.sh"))
-                || !stage("evcap.ko", new File(cache, "evcap.ko"))) {
+                || !stage("evcap.ko", new File(cache, "evcap.ko"))
+                || !stage("x200_auto", new File(cache, "x200_auto"))) {
             return "ERR 内置资源解压失败";
         }
+        // x200_auto 放到 MADEON 专用路径，不覆盖用户自己那份 /data/local/tmp/x200_auto
+        // （那份可能是提权 APK 放的原版，会 park；我们内置的是改过 park 的补丁版）
         String cmd = "cp " + cache + "/madeon.sh /data/adb/madeon.sh; "
                 + "chmod 755 /data/adb/madeon.sh; "
                 + "cp " + cache + "/evcap.ko /data/adb/evcap.ko; "
                 + "chmod 644 /data/adb/evcap.ko; "
-                + "ls /data/adb/madeon.sh /data/adb/evcap.ko";
+                + "cp " + cache + "/x200_auto /data/local/tmp/x200_auto_madeon; "
+                + "chmod 755 /data/local/tmp/x200_auto_madeon; "
+                + "ls /data/adb/madeon.sh /data/adb/evcap.ko /data/local/tmp/x200_auto_madeon";
         String r = exec(cmd, 40000);
         if (r == null) {
             return "ERR 没有响应";
@@ -206,7 +211,8 @@ public class MainActivity extends Activity {
         if (verbose) {
             log(r + "\n");
         }
-        return r.contains("madeon.sh") ? "OK" : ("ERR " + r.trim());
+        return r.contains("madeon.sh") && r.contains("x200_auto_madeon")
+                ? "OK" : ("ERR " + r.trim());
     }
 
     // ────────────────────────────────────────────────────────── 刷入 ──
