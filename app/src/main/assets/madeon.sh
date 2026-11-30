@@ -1,6 +1,8 @@
 #!/system/bin/sh
 # ============================================================================
 #  dastool - ev 装载驱动 + 内核捕获加密加载器的明文 ko
+#  evonly 版：只走 ev 一条通道，摘除 x200_auto 与直接 insmod 兜底。
+#  ev 没成功就是没成功，绝不改走别的通道（x200 装 devwh 会 timer 崩内核）。
 #
 #  用法:
 #    sh dastool.sh            交互菜单
@@ -16,7 +18,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="2.4"
+VERSION="3.5-evonly"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -77,13 +79,13 @@ reap_stale_daemon() {
 		if [ -r "$d/cmdline" ]; then
 			argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
 			case "${argv0##*/}" in
-				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|child-hold|child-load) hit=1 ;;
 			esac
 		fi
 		[ "$hit" = "0" ] && [ -r "$d/comm" ] && {
 			c=$(head -1 "$d/comm" 2>/dev/null)
 			case "$c" in
-				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|child-hold|child-load) hit=1 ;;
 			esac
 		}
 		[ "$hit" = "0" ] && continue
@@ -108,82 +110,47 @@ ko_field() {
 }
 
 # ------------------------------------------------------------------ 装载 --
-# 三条路，按可靠性排：
-#   1) ev            —— 最正的路，能过 hks-dfd，但只认它编译时那个内核
-#   2) x200_auto     —— 别人那份提权工具，内置多个内核版本的适配，能装任意 ko
-#   3) 直接 insmod   —— 没有白名单防护的机器才走得通
+# 只走 ev 一条路。ev 没成就是没成，不兜底 x200_auto / 直接 insmod：
+# 实测 x200 通道装 devwh 会打断它自己的 POSIX timer，触发 timerqueue_del
+# panic 崩内核；直接 insmod 过不了 vivo 的 hks-dfd 白名单。
 ev_load() {
 	target="$1"
 	[ -f "$target" ] || die "找不到 $target"
 	say "目标:      $target"
 
 	KH_VAL=
-	tried_ev=0
-
-	if ev=$(find_ev); then
-		say "ev:        $ev"
-		if ! ev_has_whitelist "$ev"; then
-			warn "这个 ev 没有 whitelist 功能（多半是老版提权器，只带 wait/sites）"
-			warn "换一个新版本，或者把它改名放到 /data/local/tmp/ev"
-		else
-			tried_ev=1
-			if load_via_ev "$target" "$ev"; then
-				echo "RESULT_KH=$KH_VAL"
-				echo "RESULT_INIT=1"
-				return 0
-			fi
-			warn "ev 这条路没成，看看还有没有别的通道"
-		fi
-	else
-		say "没找到 ev（/data/local/tmp/ 下常见名字都试过了）"
-	fi
-
-	# ev 挂了或者压根没有，试试别人那份自带多版本适配的提权工具
-	if x=$(find_x200); then
-		say "x200_auto: $x"
-		if load_via_x200 "$target" "$x"; then
-			echo "RESULT_KH="
-			echo "RESULT_INIT=1"
-			return 0
-		fi
-		warn "x200_auto 也没成"
-	elif [ "$tried_ev" = "0" ]; then
-		say "也没有 x200_auto，只能直接 insmod 了"
-	fi
-
-	if [ "$tried_ev" = "1" ] || [ -n "$x" ]; then
-		# 有正规通道但都没过去，把原因摊开
+	ev=$(find_ev)
+	if [ -z "$ev" ]; then
+		warn "没找到 ev（/data/local/tmp/ 下常见名字都试过了）"
+		warn "本版只走 ev：请先把适配本机内核的 ev 放到 /data/local/tmp/ev"
 		diag_report
 		echo "RESULT_KH="
 		echo "RESULT_INIT=0"
 		return 1
 	fi
 
-	load_plain "$target"
-}
-
-# 直装：没有 ev 的环境走这里
-load_plain() {
-	target="$1"
-	say "没找到 ev，改用直接 insmod"
-	err=/data/adb/.insmod_last.log
-	insmod "$target" 2>"$err"
-	rc=$?
-	if [ "$rc" -eq 0 ]; then
-		ok "insmod 成功"
-	else
-		warn "insmod 失败（rc=$rc）"
-		tail -3 "$err" 2>/dev/null | sed 's/^/    /'
-		say "若提示 Operation not permitted / EPERM：这台机器有内核白名单防护（vivo 常见）。"
-		say "必须放一个 ev 到 /data/local/tmp/ 才能装载，占位文件工具会自己建。"
-	fi
-	echo "RESULT_KH="
-	if [ "$rc" -eq 0 ]; then
-		echo "RESULT_INIT=1"
-	else
+	say "ev:        $ev"
+	if ! ev_has_whitelist "$ev"; then
+		warn "这个 ev 没有 whitelist 功能（多半是老版提权器，只带 wait/sites）"
+		warn "换一份带 whitelist 的新版 ev，改名放到 /data/local/tmp/ev"
+		diag_report
+		echo "RESULT_KH="
 		echo "RESULT_INIT=0"
+		return 1
 	fi
-	return $rc
+
+	if load_via_ev "$target" "$ev"; then
+		echo "RESULT_KH=$KH_VAL"
+		echo "RESULT_INIT=1"
+		return 0
+	fi
+
+	# ev 拒绝也把 KH 值带出去（0=内核拒绝），GUI 才能给出准确提示
+	warn "ev 没能装上这份驱动，本版不会再改走其他通道"
+	diag_report
+	echo "RESULT_KH=$KH_VAL"
+	echo "RESULT_INIT=0"
+	return 1
 }
 
 # 白名单通道：用 bind 挂载替换路径，真实 kernelsu.ko 的内容不动；装完必须还原并校验。
@@ -263,112 +230,6 @@ load_via_ev() {
 	[ "$init_ok" -gt 0 ] && return 0
 
 	warn "内核没有接受这份驱动（init_module 未成功）"
-	return 1
-}
-
-# x200_auto（别人那份提权工具）：它内部写死了多个内核版本的适配，
-# 而且用 PYB110_KO 指定要装的模块，所以换台机器不用等新版，直接指过去就行。
-find_x200() {
-	# 优先用 APK 内置的补丁版（park 改成 _exit，装完不残留）。
-	# 它在专用路径，不覆盖用户自己那份 /data/local/tmp/x200_auto。
-	for p in /data/local/tmp/x200_auto_madeon \
-	         /data/local/tmp/x200_auto /data/local/tmp/auto_plant \
-	         /data/adb/x200_auto /data/adb/auto_plant; do
-		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
-	done
-	for p in /data/local/tmp/x200_auto[0-9]* /data/adb/x200_auto[0-9]*; do
-		case "$p" in *.log|*.txt|*.ko) continue ;; esac
-		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
-	done
-	return 1
-}
-
-load_via_x200() {
-	target="$1"
-	tool="$2"
-	name=$(ko_field "$target" name 2>/dev/null | cut -d= -f2)
-	[ -n "$name" ] || name=ko
-	say "模块名:    $name"
-
-	# 这工具装完会停在那儿不退出（park），必须限时，否则界面会一直卡着
-	xlog=/data/adb/.x200_last.log
-	: > "$xlog"
-	( cd /data/local/tmp 2>/dev/null || cd /data/adb
-	  PYB110_KO="$target" PYB110_MODNAME="$name" "$tool" --auto ) >"$xlog" 2>&1 &
-	pid=$!
-
-	i=0
-	while [ "$i" -lt 90 ]; do
-		# 不能用 $CAPPROC（捕获模块接口）——它在跑会让轮询第一次就 break。
-		# 也看工具日志的 MODULE_LOADED：隐身模块（如 DAS hack）装完自我注销，
-		# /proc/modules 里永远看不到，只能靠工具自己报的 init_module 结果。
-		grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && break
-		[ -d "/sys/module/$name" ] && break
-		grep -aq 'MODULE_LOADED' "$xlog" 2>/dev/null && break
-		kill -0 "$pid" 2>/dev/null || break
-		sleep 1
-		i=$((i + 1))
-	done
-	# 关键：MODULE_LOADED 出现时工具还在跑 churn_timers（它用 POSIX timer 做内存 churn），
-	# 此时立刻 kill -9 会打断 timer_delete，timer 悬在内核里；devwh 这类驱动退出时
-	# 走 posix_cpu_timers_exit -> timerqueue_del 删到坏节点就 panic（实测崩过）。
-	# 让它自己跑完 _exit（补丁版 park 已改成 _exit），给 8 秒宽限；超时才强杀。
-	w=0
-	while [ "$w" -lt 8 ] && kill -0 "$pid" 2>/dev/null; do
-		sleep 1
-		w=$((w + 1))
-	done
-	kill -9 "$pid" 2>/dev/null
-
-	# park 的残留会占住内核接口，清掉。
-	# argv[0] 和 comm 都要单独检查：child-hold 的 argv[0] 是 /proc/self/exe（base=exe），
-	# 只有 comm=child-hold 能认出来；反过来 setsid 的进程 cmdline 为空，只能靠 comm。
-	# 两个都看、任一命中就杀，任一匹配都只认进程名，不会误杀 shell。
-	n=0
-	for d in /proc/[0-9]*; do
-		hit=0
-		if [ -r "$d/cmdline" ]; then
-			a=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
-			case "${a##*/}" in
-				x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
-			esac
-		fi
-		[ "$hit" = "0" ] && [ -r "$d/comm" ] && {
-			c=$(head -1 "$d/comm" 2>/dev/null)
-			case "$c" in
-				x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
-			esac
-		}
-		[ "$hit" = "0" ] && continue
-		cp=${d#/proc/}
-		[ "$cp" = "$$" ] && continue
-		kill -9 "$cp" 2>/dev/null && n=$((n + 1))
-	done
-	[ "$n" -gt 0 ] && say "清掉 $n 个残留进程"
-	say "耗时 ${i}s"
-
-	grep -aE 'whitelist|\[load\]|LATE_LOAD|X200|init_module|plant|fail' "$xlog" 2>/dev/null | tail -6
-	say "（完整输出: $xlog）"
-
-	# 判断成功，两条路：
-	#   a) 目标模块在 /proc/modules 或 /sys/module（普通模块）
-	#   b) 工具日志出现 init_module ok + MODULE_LOADED（隐身模块，装完自我注销，
-	#      /proc/modules 里永远看不到——DAS hack 就是这类）
-	# 绝不能用 $CAPPROC：那是捕获模块自己的接口，会让装任何 ko 都误报成功。
-	st=0
-	grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && st=1
-	[ "$st" = "0" ] && [ -d "/sys/module/$name" ] && st=1
-	if [ "$st" = "0" ] && grep -aq 'MODULE_LOADED' "$xlog" 2>/dev/null \
-	   && grep -aq 'init_module ok' "$xlog" 2>/dev/null; then
-		st=1
-		say "目标模块是隐身模块（装完自我注销，/proc/modules 看不到），按 init_module 结果判定"
-	fi
-
-	if [ "$st" = "1" ]; then
-		ok "装载成功"
-		return 0
-	fi
-	warn "没看到装载成功的迹象"
 	return 1
 }
 
@@ -460,13 +321,6 @@ diag_report() {
 	else
 		say "ev:        一个都没找到"
 	fi
-	x=$(find_x200 2>/dev/null)
-	if [ -n "$x" ]; then
-		say "x200_auto: $x  $(wc -c < "$x" 2>/dev/null) 字节"
-	else
-		say "x200_auto: 没有"
-	fi
-
 	if [ -f "$CAPKO" ]; then
 		capv=$(ko_field "$CAPKO" vermagic 2>/dev/null | cut -d= -f2-)
 		say "捕获模块:  $(wc -c < "$CAPKO") 字节"
@@ -531,11 +385,7 @@ ev_verdict() {
 	say "  它的「读内核」原语全部失败，随后自己放弃了模块遍历，"
 	say "  白名单一个字都没写进去——所以后面必然装不上任何模块。"
 	say "  原因:    ev 是按另一版内核做的，本机内核指纹变了，它认不出。"
-	if find_x200 >/dev/null 2>&1; then
-		say "  怎么办:  本机有 x200_auto，装载时会自动改走那条通道，不用管 ev。"
-	else
-		say "  怎么办:  换一份适配本机内核的提权工具。换 APK、重复点、换 ko 都无效。"
-	fi
+	say "  怎么办:  换一份适配本机内核的 ev。换 APK、重复点、换 ko 都无效。"
 	hr
 }
 
@@ -604,9 +454,6 @@ adapt_block() {
 	else
 		say "ev:        没找到"
 	fi
-	x=$(find_x200 2>/dev/null)
-	[ -n "$x" ] && say "x200_auto: $x  $(wc -c < "$x") 字节"
-
 	if [ -s "$EVLOG" ]; then
 		say "ev 自检:   $(grep -a 'selftest' "$EVLOG" 2>/dev/null | tail -1)"
 		say "ev 关键行:"

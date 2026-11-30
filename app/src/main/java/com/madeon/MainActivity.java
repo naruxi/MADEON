@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 3.5\n");
+        log("MADEON 3.5-evonly（仅 ev 通道）\n");
         startup();
     }
 
@@ -187,23 +187,18 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** 把内置脚本与捕获模块写到 /data/adb，补丁版 x200_auto 写到专用路径。返回 "OK" 或 "ERR..."。 */
+    /** 把内置脚本与捕获模块写到 /data/adb。evonly 版不再部署 x200_auto。返回 "OK" 或 "ERR..."。 */
     private String release(boolean verbose) {
         File cache = getCacheDir();
         if (!stage("madeon.sh", new File(cache, "madeon.sh"))
-                || !stage("evcap.ko", new File(cache, "evcap.ko"))
-                || !stage("x200_auto", new File(cache, "x200_auto"))) {
+                || !stage("evcap.ko", new File(cache, "evcap.ko"))) {
             return "ERR 内置资源解压失败";
         }
-        // x200_auto 放到 MADEON 专用路径，不覆盖用户自己那份 /data/local/tmp/x200_auto
-        // （那份可能是提权 APK 放的原版，会 park；我们内置的是改过 park 的补丁版）
         String cmd = "cp " + cache + "/madeon.sh /data/adb/madeon.sh; "
                 + "chmod 755 /data/adb/madeon.sh; "
                 + "cp " + cache + "/evcap.ko /data/adb/evcap.ko; "
                 + "chmod 644 /data/adb/evcap.ko; "
-                + "cp " + cache + "/x200_auto /data/local/tmp/x200_auto_madeon; "
-                + "chmod 755 /data/local/tmp/x200_auto_madeon; "
-                + "ls /data/adb/madeon.sh /data/adb/evcap.ko /data/local/tmp/x200_auto_madeon";
+                + "ls /data/adb/madeon.sh /data/adb/evcap.ko";
         String r = exec(cmd, 40000);
         if (r == null) {
             return "ERR 没有响应";
@@ -211,7 +206,7 @@ public class MainActivity extends Activity {
         if (verbose) {
             log(r + "\n");
         }
-        return r.contains("madeon.sh") && r.contains("x200_auto_madeon")
+        return r.contains("madeon.sh") && r.contains("evcap.ko")
                 ? "OK" : ("ERR " + r.trim());
     }
 
