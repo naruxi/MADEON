@@ -15,7 +15,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.3"
+VERSION="1.4"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -337,6 +337,8 @@ diag_report() {
 	say "已加载:    $(ls /sys/module 2>/dev/null | grep -E 'kernelsu|hooks_defend|opensesame' | tr '\n' ' ')"
 
 	hr
+	est=$(grep -a 'selftest' "$EVLOG" 2>/dev/null | tail -1)
+	[ -n "$est" ] && say "ev 自检:   $est"
 	say "ev 日志（$EVLOG，后 15 行）:"
 	if [ -s "$EVLOG" ]; then
 		tail -15 "$EVLOG" 2>/dev/null | sed 's/^/  /'
@@ -348,6 +350,24 @@ diag_report() {
 	say "内核日志（相关行，后 12 行）:"
 	dmesg 2>/dev/null | grep -iE 'kh_in_ret|hks|dfd|opensesame|load_module|unknown symbol|vermagic|module verification|disagrees' \
 		| tail -12 | sed 's/^/  /' || true
+
+	ev_verdict
+	hr
+}
+
+# ev 日志里如果出现"读内核自检全挂"，后面所有步骤都是空转。
+# 这种情况换操作、换 APK 都没用，必须换一份适配本机内核的 ev。
+ev_verdict() {
+	[ -s "$EVLOG" ] || return 0
+	grep -qa 'kread unreliable' "$EVLOG" 2>/dev/null || return 0
+	st=$(grep -a 'selftest' "$EVLOG" 2>/dev/null | tail -1)
+	hr
+	warn "结论：这份 ev 在本机干不了活"
+	say "  自检行:  ${st:-（无）}"
+	say "  它的「读内核」原语全部失败，随后自己放弃了模块遍历，"
+	say "  白名单一个字都没写进去——所以后面必然装不上任何模块。"
+	say "  原因:    ev 是按另一版内核做的，本机内核指纹变了，它认不出。"
+	say "  怎么办:  换一份适配本机内核的提权工具。换 APK、重复点、换 ko 都无效。"
 	hr
 }
 
