@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.5"
+VERSION="1.6"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -100,26 +100,58 @@ ko_field() {
 }
 
 # ------------------------------------------------------------------ 装载 --
-# 有 ev 就走白名单通道（能过 hks-dfd，vivo 这类机器必须）；
-# 没有 ev 就退回直接 insmod（普通 KSU 机器够用，vivo 上会被拒）。
+# 三条路，按可靠性排：
+#   1) ev            —— 最正的路，能过 hks-dfd，但只认它编译时那个内核
+#   2) x200_auto     —— 别人那份提权工具，内置多个内核版本的适配，能装任意 ko
+#   3) 直接 insmod   —— 没有白名单防护的机器才走得通
 ev_load() {
 	target="$1"
 	[ -f "$target" ] || die "找不到 $target"
 	say "目标:      $target"
 
+	KH_VAL=
+	tried_ev=0
+
 	if ev=$(find_ev); then
 		say "ev:        $ev"
 		if ! ev_has_whitelist "$ev"; then
 			warn "这个 ev 没有 whitelist 功能（多半是老版提权器，只带 wait/sites）"
-			warn "换一个新版 98260 工具再试，或者把它改名放到 /data/local/tmp/ev"
-			load_plain "$target"
-			return $?
+			warn "换一个新版本，或者把它改名放到 /data/local/tmp/ev"
+		else
+			tried_ev=1
+			if load_via_ev "$target" "$ev"; then
+				echo "RESULT_KH=$KH_VAL"
+				echo "RESULT_INIT=1"
+				return 0
+			fi
+			warn "ev 这条路没成，看看还有没有别的通道"
 		fi
-		load_via_ev "$target" "$ev"
 	else
 		say "没找到 ev（/data/local/tmp/ 下常见名字都试过了）"
-		load_plain "$target"
 	fi
+
+	# ev 挂了或者压根没有，试试别人那份自带多版本适配的提权工具
+	if x=$(find_x200); then
+		say "x200_auto: $x"
+		if load_via_x200 "$target" "$x"; then
+			echo "RESULT_KH="
+			echo "RESULT_INIT=1"
+			return 0
+		fi
+		warn "x200_auto 也没成"
+	elif [ "$tried_ev" = "0" ]; then
+		say "也没有 x200_auto，只能直接 insmod 了"
+	fi
+
+	if [ "$tried_ev" = "1" ] || [ -n "$x" ]; then
+		# 有正规通道但都没过去，把原因摊开
+		diag_report
+		echo "RESULT_KH="
+		echo "RESULT_INIT=0"
+		return 1
+	fi
+
+	load_plain "$target"
 }
 
 # 直装：没有 ev 的环境走这里
@@ -202,18 +234,59 @@ load_via_ev() {
 		warn "副本在 /data/adb/kernelsu_6.6.127.ko.bak，必要时手工拷回"
 	fi
 
-	# 给图形界面用的机器可读结果
-	echo "RESULT_KH=${kh#*=}"
+	# 返回码：0=成功 1=失败（由 ev_load 统一决定要不要兜底）
 	init_ok=$(grep -c 'init_module rc=0' "$evlog" 2>/dev/null)
 	init_ok=$((init_ok + 0))
-	echo "RESULT_INIT=$init_ok"
+	KH_VAL=${kh#*=}
+	[ "$init_ok" -gt 0 ] && return 0
 
-	# 装了没成功，别把原因留给人猜
-	if [ "$init_ok" -eq 0 ]; then
-		warn "内核没有接受这份驱动（init_module 未成功）"
-		diag_report
+	warn "内核没有接受这份驱动（init_module 未成功）"
+	return 1
+}
+
+# x200_auto（别人那份提权工具）：它内部写死了多个内核版本的适配，
+# 而且用 PYB110_KO 指定要装的模块，所以换台机器不用等新版，直接指过去就行。
+find_x200() {
+	for p in /data/local/tmp/x200_auto /data/local/tmp/auto_plant \
+	         /data/adb/x200_auto /data/adb/auto_plant; do
+		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+	done
+	for p in /data/local/tmp/x200_auto[0-9]* /data/adb/x200_auto[0-9]*; do
+		case "$p" in *.log|*.txt|*.ko) continue ;; esac
+		[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; return 0; }
+	done
+	return 1
+}
+
+load_via_x200() {
+	target="$1"
+	tool="$2"
+	name=$(ko_field "$target" name 2>/dev/null | cut -d= -f2)
+	[ -n "$name" ] || name=ko
+	say "模块名:    $name"
+
+	xlog=/data/adb/.x200_last.log
+	( cd /data/local/tmp 2>/dev/null || cd /data/adb
+	  PYB110_KO="$target" PYB110_MODNAME="$name" "$tool" --auto ) >"$xlog" 2>&1
+	rc=$?
+
+	grep -aE 'whitelist|\[load\]|LATE_LOAD|X200|init_module|plant|fail' "$xlog" 2>/dev/null | tail -6
+	say "（完整输出: $xlog）"
+
+	# 判断成功：先看通道文件，再看模块在不在内核里
+	st=0
+	[ -e "$CAPPROC" ] && st=1
+	if [ "$st" = "0" ] && grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null; then
+		st=1
 	fi
-	return $rc
+	[ "$st" = "0" ] && [ -d "/sys/module/$name" ] && st=1
+
+	if [ "$st" = "1" ]; then
+		ok "装载成功"
+		return 0
+	fi
+	warn "没看到装载成功的迹象"
+	return 1
 }
 
 # ------------------------------------------------------------------ 自检 --
@@ -304,6 +377,12 @@ diag_report() {
 	else
 		say "ev:        一个都没找到"
 	fi
+	x=$(find_x200 2>/dev/null)
+	if [ -n "$x" ]; then
+		say "x200_auto: $x  $(wc -c < "$x" 2>/dev/null) 字节"
+	else
+		say "x200_auto: 没有"
+	fi
 
 	if [ -f "$CAPKO" ]; then
 		capv=$(ko_field "$CAPKO" vermagic 2>/dev/null | cut -d= -f2-)
@@ -369,7 +448,11 @@ ev_verdict() {
 	say "  它的「读内核」原语全部失败，随后自己放弃了模块遍历，"
 	say "  白名单一个字都没写进去——所以后面必然装不上任何模块。"
 	say "  原因:    ev 是按另一版内核做的，本机内核指纹变了，它认不出。"
-	say "  怎么办:  换一份适配本机内核的提权工具。换 APK、重复点、换 ko 都无效。"
+	if find_x200 >/dev/null 2>&1; then
+		say "  怎么办:  本机有 x200_auto，装载时会自动改走那条通道，不用管 ev。"
+	else
+		say "  怎么办:  换一份适配本机内核的提权工具。换 APK、重复点、换 ko 都无效。"
+	fi
 	hr
 }
 
@@ -438,6 +521,8 @@ adapt_block() {
 	else
 		say "ev:        没找到"
 	fi
+	x=$(find_x200 2>/dev/null)
+	[ -n "$x" ] && say "x200_auto: $x  $(wc -c < "$x") 字节"
 
 	if [ -s "$EVLOG" ]; then
 		say "ev 自检:   $(grep -a 'selftest' "$EVLOG" 2>/dev/null | tail -1)"
