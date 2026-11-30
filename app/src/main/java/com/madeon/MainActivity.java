@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 3.5-evonly（仅 ev 通道）\n");
+        log("MADEON 3.6-evonly-fast（快速装载版）\n");
         startup();
     }
 
@@ -285,6 +285,15 @@ public class MainActivity extends Activity {
     private void reportFlash(String out, String name, int size) {
         String kh = field(out, "RESULT_KH");
         String head = "文件：" + name + "，" + size + " 字节\n\n";
+
+        // 快速通道：白名单已铺，insmod 秒装，没跑 ev 自检
+        if ("1".equals(field(out, "RESULT_FAST"))) {
+            setResult(flashResult, true, head
+                    + "✓ 已装载（快速通道）\n\n"
+                    + "白名单里已有这个驱动的哈希，直接 insmod 秒装，跳过了 ev 的 10 秒自检。\n"
+                    + "lsmod 看不到是正常的——这类驱动装完会自我隐身。");
+            return;
+        }
 
         if ("1".equals(kh)) {
             setResult(flashResult, true, head

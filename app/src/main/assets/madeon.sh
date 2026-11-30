@@ -110,19 +110,28 @@ ko_field() {
 }
 
 # ------------------------------------------------------------------ 装载 --
-# 只走 ev 一条路。ev 没成就是没成，不兜底 x200_auto / 直接 insmod：
-# 实测 x200 通道装 devwh 会打断它自己的 POSIX timer，触发 timerqueue_del
-# panic 崩内核；直接 insmod 过不了 vivo 的 hks-dfd 白名单。
+# ev 一条路，两级加速：
+#   1) 快速通道：白名单已经铺好时（ev 跑过 / KSU 装过 / MT 刷过），
+#      直接 insmod 秒装，跳过 ev 那 10 秒的 selftest + hooks_defend。
+#   2) 慢速通道：insmod 被白名单拒绝时，才跑 ev 完整流程铺白名单再装。
+# 不兜底 x200_auto——实测它装 devwh 会 timerqueue_del panic 崩内核。
 ev_load() {
 	target="$1"
 	[ -f "$target" ] || die "找不到 $target"
 	say "目标:      $target"
 
 	KH_VAL=
+
+	# ---- 快速通道：直接 insmod（约 0.1s，白名单已铺时秒装）----
+	if fast_insmod "$target"; then
+		return 0
+	fi
+
+	# ---- 慢速通道：ev 铺白名单 + 装载（约 10s）----
 	ev=$(find_ev)
 	if [ -z "$ev" ]; then
 		warn "没找到 ev（/data/local/tmp/ 下常见名字都试过了）"
-		warn "本版只走 ev：请先把适配本机内核的 ev 放到 /data/local/tmp/ev"
+		warn "请先把适配本机内核的 ev 放到 /data/local/tmp/ev"
 		diag_report
 		echo "RESULT_KH="
 		echo "RESULT_INIT=0"
@@ -146,11 +155,43 @@ ev_load() {
 	fi
 
 	# ev 拒绝也把 KH 值带出去（0=内核拒绝），GUI 才能给出准确提示
-	warn "ev 没能装上这份驱动，本版不会再改走其他通道"
+	warn "ev 没能装上这份驱动"
 	diag_report
 	echo "RESULT_KH=$KH_VAL"
 	echo "RESULT_INIT=0"
 	return 1
+}
+
+# 快速装载：白名单已铺好时 insmod 秒过。
+# 隐身模块装完自我注销，看不到 /proc/modules，只能靠 insmod 自己的 rc 判定。
+# 失败不外泄原因（避免刷屏），直接回退 ev——ev 会重新报真实错误。
+fast_insmod() {
+	target="$1"
+	name=$(ko_field "$target" name 2>/dev/null | cut -d= -f2)
+	err=/data/adb/.insmod_fast.log
+
+	# 已经在内核里（普通模块可见）→ 直接算成功，别重复装、别白等 ev
+	if [ -n "$name" ]; then
+		grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && \
+		{ say "快速通道:  模块 $name 已在内核，无需重装"; \
+		  echo "RESULT_KH=1"; echo "RESULT_INIT=1"; echo "RESULT_FAST=1"; return 0; }
+	fi
+
+	timeout 5 insmod "$target" 2>"$err"
+	rc=$?
+	if [ "$rc" -ne 0 ]; then
+		# "File exists" 也可能是隐身模块已装（看不到 /proc/modules），
+		# 但无法确认，保守起见回退 ev
+		return 1
+	fi
+
+	# insmod rc=0 即内核已接受
+	say "快速通道:  insmod 直接成功（白名单已铺，跳过 ev 10 秒自检）"
+	[ -n "$name" ] && say "模块:      $name"
+	echo "RESULT_KH=1"
+	echo "RESULT_INIT=1"
+	echo "RESULT_FAST=1"
+	return 0
 }
 
 # 白名单通道：用 bind 挂载替换路径，真实 kernelsu.ko 的内容不动；装完必须还原并校验。
@@ -174,12 +215,12 @@ load_via_ev() {
 
 	mount --bind "$target" "$REAL" || die "bind 挂载失败"
 	evlog="$EVLOG"
-	# ev 自检 50 次 kread，内核不匹配时会一路卡住（曾见残留进程 park 死）。
-	# 外层限时，超时就杀掉走兜底，别让界面干等 4 分钟。
-	( cd /data/local/tmp && timeout 45 "$ev" whitelist ) >"$evlog" 2>&1
+	# ev 自检 50 次 kread，正常约 10s 完成；内核不匹配/残留占接口时会卡死。
+	# 25s 足够跑完正常流程，又不会让失败时干等太久。
+	( cd /data/local/tmp && timeout 25 "$ev" whitelist ) >"$evlog" 2>&1
 	rc=$?
 	if [ "$rc" = "124" ]; then
-		warn "ev 超时（45s），内核读取卡住，转其他通道"
+		warn "ev 超时（25s），内核读取卡住"
 		# timeout 杀的是子进程组里的 ev；兜底按 comm 精确清，防 park 残留占接口
 		# （不用 pkill -f，那会误杀命令行里提到这串字的 shell）
 		for d in /proc/[0-9]*; do
