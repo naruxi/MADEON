@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="2.0"
+VERSION="2.1"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -280,10 +280,12 @@ load_via_x200() {
 
 	i=0
 	while [ "$i" -lt 90 ]; do
-		# 只认目标模块进内核，不能用 $CAPPROC（捕获模块接口）——
-		# 它在跑时会让轮询第一次就 break，把刚启动的工具 kill 掉。
+		# 不能用 $CAPPROC（捕获模块接口）——它在跑会让轮询第一次就 break。
+		# 也看工具日志的 MODULE_LOADED：隐身模块（如 DAS hack）装完自我注销，
+		# /proc/modules 里永远看不到，只能靠工具自己报的 init_module 结果。
 		grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && break
 		[ -d "/sys/module/$name" ] && break
+		grep -aq 'MODULE_LOADED' "$xlog" 2>/dev/null && break
 		kill -0 "$pid" 2>/dev/null || break
 		sleep 1
 		i=$((i + 1))
@@ -300,7 +302,7 @@ load_via_x200() {
 		[ -z "$a" ] && [ -r "$d/comm" ] && a=$(head -1 "$d/comm" 2>/dev/null)
 		[ -z "$a" ] && continue
 		case "${a##*/}" in
-			x200_auto*|auto_plant*) ;;
+			x200_auto*|auto_plant*|child-hold|child-load) ;;
 			*) continue ;;
 		esac
 		cp=${d#/proc/}
@@ -313,12 +315,19 @@ load_via_x200() {
 	grep -aE 'whitelist|\[load\]|LATE_LOAD|X200|init_module|plant|fail' "$xlog" 2>/dev/null | tail -6
 	say "（完整输出: $xlog）"
 
-	# 判断成功：只认目标模块自己进没进内核。
-	# 绝不能用 $CAPPROC（/proc/opensesame_cap）——那是捕获模块的接口，
-	# 只要它在跑，装任何 ko 都会"秒成功"，实际一个都没装进去。
+	# 判断成功，两条路：
+	#   a) 目标模块在 /proc/modules 或 /sys/module（普通模块）
+	#   b) 工具日志出现 init_module ok + MODULE_LOADED（隐身模块，装完自我注销，
+	#      /proc/modules 里永远看不到——DAS hack 就是这类）
+	# 绝不能用 $CAPPROC：那是捕获模块自己的接口，会让装任何 ko 都误报成功。
 	st=0
 	grep -qE "^${name}[[:space:]]" /proc/modules 2>/dev/null && st=1
 	[ "$st" = "0" ] && [ -d "/sys/module/$name" ] && st=1
+	if [ "$st" = "0" ] && grep -aq 'MODULE_LOADED' "$xlog" 2>/dev/null \
+	   && grep -aq 'init_module ok' "$xlog" 2>/dev/null; then
+		st=1
+		say "目标模块是隐身模块（装完自我注销，/proc/modules 看不到），按 init_module 结果判定"
+	fi
 
 	if [ "$st" = "1" ]; then
 		ok "装载成功"
