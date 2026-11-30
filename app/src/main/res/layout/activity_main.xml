@@ -465,6 +465,15 @@
                 android:textSize="12sp" />
 
             <TextView
+                android:id="@+id/btnCopy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:padding="6dp"
+                android:text="复制"
+                android:textColor="#8ED0F5"
+                android:textSize="11sp" />
+
+            <TextView
                 android:id="@+id/btnClear"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

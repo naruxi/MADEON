@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
 
         btnLogToggle.setOnClickListener(v -> toggleLog());
         findViewById(R.id.btnClear).setOnClickListener(v -> logView.setText(""));
+        findViewById(R.id.btnCopy).setOnClickListener(v -> copyLog());
 
         findViewById(R.id.btnLoad).setOnClickListener(v -> pickFile());
         findViewById(R.id.btnCapOn).setOnClickListener(v -> doCapOn());
@@ -91,7 +92,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnGithub).setOnClickListener(v -> openUrl(PROJECT_URL));
         findViewById(R.id.btnAuthor).setOnClickListener(v -> copyAuthor());
 
-        log("MADEON 2.2\n");
+        log("MADEON 2.6\n");
         startup();
     }
 
@@ -117,6 +118,26 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
             log("[x] 打不开链接：" + url + "\n");
+        }
+    }
+
+    private void copyLog() {
+        final String s = logView.getText().toString();
+        if (s == null || s.trim().isEmpty()) {
+            android.widget.Toast.makeText(this, "日志是空的", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm == null) {
+                return;
+            }
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("MADEON", s));
+            android.widget.Toast.makeText(this,
+                    "已复制 " + s.length() + " 字", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "复制失败", android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 
