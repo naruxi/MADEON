@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="2.2"
+VERSION="2.3"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -77,13 +77,13 @@ reap_stale_daemon() {
 		if [ -r "$d/cmdline" ]; then
 			argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
 			case "${argv0##*/}" in
-				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) hit=1 ;;
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
 			esac
 		fi
 		[ "$hit" = "0" ] && [ -r "$d/comm" ] && {
 			c=$(head -1 "$d/comm" 2>/dev/null)
 			case "$c" in
-				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) hit=1 ;;
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
 			esac
 		}
 		[ "$hit" = "0" ] && continue
