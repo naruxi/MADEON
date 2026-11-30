@@ -11,11 +11,12 @@
 #    sh dastool.sh cap save [文件]  立刻把当前缓冲区存盘
 #    sh dastool.sh cap off    卸载捕获模块
 #    sh dastool.sh diag       打印诊断报告（装不上时用）
+#    sh dastool.sh adapt      打印适配信息（换 ev / 重编模块时用）
 #
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.4"
+VERSION="1.5"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -88,12 +89,13 @@ reap_stale_daemon() {
 
 md5of() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
-# 从 ko 里取一个 modinfo 字段（strings 优先，toybox 不一定有就退回 grep -a）
+# 从 ko 里取一个 modinfo 字段。
+# 注意取最后一条：编译器会把 vermagic 原始串留在别处，靠前那条是编译记录，不是加载校验用的。
 ko_field() {
 	if command -v strings >/dev/null 2>&1; then
-		strings "$1" 2>/dev/null | grep "^$2=" | head -1
+		strings "$1" 2>/dev/null | grep "^$2=" | tail -1
 	else
-		grep -a -o "$2=[^[:cntrl:]]*" "$1" 2>/dev/null | head -1
+		grep -a -o "$2=[^[:cntrl:]]*" "$1" 2>/dev/null | tail -1
 	fi
 }
 
@@ -371,6 +373,105 @@ ev_verdict() {
 	hr
 }
 
+# ------------------------------------------------------------ 适配信息 --
+# 换 ev、重编捕获模块时要对齐的参数，集中成一份。给做适配的人看。
+adapt_block() {
+	say "================ MADEON 适配信息 ================"
+	say "设备:      $(getprop ro.product.model 2>/dev/null) ($(getprop ro.product.device 2>/dev/null))"
+	say "系统:      Android $(getprop ro.build.version.release 2>/dev/null) / SDK $(getprop ro.build.version.sdk 2>/dev/null)"
+	say "补丁:      $(getprop ro.build.version.security_patch 2>/dev/null)"
+	say "指纹:      $(getprop ro.build.fingerprint 2>/dev/null)"
+
+	kv=$(cut -d' ' -f3 /proc/version 2>/dev/null)
+	say "内核:      ${kv:-未知}"
+	say "内核构建:  $(uname -v 2>/dev/null)"
+	say "架构:      $(uname -m 2>/dev/null)"
+	say "root:      uid=$(id -u 2>/dev/null)"
+
+	if [ -d /sys/kernel/bsp_security ]; then
+		say "hks 节点:"
+		for f in /sys/kernel/bsp_security/*; do
+			b=${f##*/}
+			c=$(head -c 32 "$f" 2>/dev/null | tr -d '\n')
+			printf '  %-14s %s\n' "$b" "${c:-?}"
+		done
+	else
+		say "hks 节点:  不存在"
+	fi
+	mods=$( { ls /sys/module 2>/dev/null; sed -n 's/^\([A-Za-z0-9_]*\) .*/\1/p' /proc/modules 2>/dev/null; } \
+		| grep -E '^(kernelsu|hooks_defend|opensesame)$' | sort -u | tr '\n' ' ')
+	say "已加载:    $mods"
+
+	kn=$(wc -l < /proc/kallsyms 2>/dev/null)
+	kn=$((kn + 0))
+	miss=
+	if [ "$kn" -gt 100 ]; then
+		first=$(grep -m1 ' T ' /proc/kallsyms 2>/dev/null | cut -d' ' -f1)
+		case "$first" in
+			0000000000000000*) say "kallsyms:  $kn 行，符号名可读、地址被屏蔽（kptr_restrict=$(cat /proc/sys/kernel/kptr_restrict 2>/dev/null)）" ;;
+			*) say "kallsyms:  $kn 行，符号名与地址都可读" ;;
+		esac
+		for s in register_kprobe unregister_kprobe copy_from_kernel_nofault \
+		         alt_cb_patch_nops vmalloc vfree proc_create proc_remove \
+		         simple_read_from_buffer; do
+			grep -qE "[ 	]$s( |$)" /proc/kallsyms 2>/dev/null || miss="$miss $s"
+		done
+		[ -n "$miss" ] && say "缺符号:  $miss" || say "符号:      捕获模块所需的都在"
+	else
+		say "kallsyms:  读不到（$kn 行）"
+	fi
+
+	if [ -f "$CAPKO" ]; then
+		capv=$(ko_field "$CAPKO" vermagic 2>/dev/null | cut -d= -f2-)
+		say "捕获模块:  $(wc -c < "$CAPKO") 字节  md5 $(md5of "$CAPKO")"
+		say "  vermagic  $capv"
+		if [ -n "$kv" ] && [ -n "$capv" ]; then
+			say "  应改成    $kv ${capv#* }"
+		fi
+	fi
+
+	ev=$(find_ev 2>/dev/null)
+	if [ -n "$ev" ]; then
+		say "ev:        $ev"
+		say "  $(wc -c < "$ev") 字节  md5 $(md5of "$ev")"
+		ev_has_whitelist "$ev" && say "  带 whitelist" || say "  不带 whitelist（老版）"
+	else
+		say "ev:        没找到"
+	fi
+
+	if [ -s "$EVLOG" ]; then
+		say "ev 自检:   $(grep -a 'selftest' "$EVLOG" 2>/dev/null | tail -1)"
+		say "ev 关键行:"
+		grep -aE 'g\(7\)|verification failed|slide=|hooks_defend mod|refusing|\[bsp\]|init_module|DIRECT_WHITELIST' \
+			"$EVLOG" 2>/dev/null | head -8 | sed 's/^/  /'
+	fi
+
+	say "------------------------------------------------"
+	if grep -qa 'kread unreliable' "$EVLOG" 2>/dev/null; then
+		say "结论:      ev 读内核失效 → 需要适配本机内核的 ev"
+	elif [ -e "$CAPPROC" ]; then
+		say "结论:      当前可用"
+	else
+		say "结论:      未就绪，对照上面缺项"
+	fi
+	say "================================================"
+}
+
+# 打出来同时存一份，方便直接发出去
+adapt_export() {
+	mkdir -p /sdcard/Download 2>/dev/null
+	out=/sdcard/Download/madeon_adapt.txt
+	if command -v tee >/dev/null 2>&1; then
+		adapt_block | tee "$out"
+		if [ -s "$out" ]; then
+			hr
+			ok "已存到 $out"
+		fi
+	else
+		adapt_block
+	fi
+}
+
 # ------------------------------------------------------------------ 捕获 --
 cap_on() {
 	need_root
@@ -394,6 +495,7 @@ cap_on() {
 	else
 		warn "捕获模块没能起来"
 		diag_report
+		say "换 ev 或重编捕获模块时，跑 sh $0 adapt 出适配信息"
 		exit 1
 	fi
 }
@@ -526,6 +628,7 @@ menu() {
 		say "  5) 立刻保存当前缓冲区"
 		say "  6) 关闭捕获"
 		say "  7) 诊断报告（装不上时用）"
+		say "  8) 适配信息（换 ev / 重编模块时用）"
 		say "  0) 退出"
 		printf ' 请选择: '
 		read -r c
@@ -537,6 +640,7 @@ menu() {
 			5) cap_save ;;
 			6) cap_off ;;
 			7) diag_report ;;
+			8) adapt_export ;;
 			0) exit 0 ;;
 			*) warn "无效选择" ;;
 		esac
@@ -559,6 +663,7 @@ case "$1" in
 	               diag_report
 	       fi
 	       ;;
+	adapt) need_root; adapt_export ;;
 	load)  need_root; [ -n "$2" ] || die "用法: load <ko 路径>"; ev_load "$2" ;;
 	cap)
 		case "$2" in
@@ -571,5 +676,5 @@ case "$1" in
 		esac
 		;;
 	''|menu) menu ;;
-	*) die "未知命令: $1（check|load|cap|menu）" ;;
+	*) die "未知命令: $1（check|load|cap|diag|adapt|menu）" ;;
 esac
