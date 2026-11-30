@@ -304,7 +304,9 @@ public class MainActivity extends Activity {
                                     + "它报加载失败也没关系，跑完切回来点「保存并导出」。");
                 } else {
                     setResult(capResult, false,
-                            "捕获模块没起来。\n展开运行日志看看——通常是 ev 找不到，或者 root 没授权。");
+                            "捕获模块没起来。\n\n"
+                                    + "日志最下面有一段「诊断报告」，整段截图发出来就能定位。\n"
+                                    + "最常见的两条：ev 版本不对，或者这台机器内核不是 6.6。");
                 }
             } finally {
                 endBusy();

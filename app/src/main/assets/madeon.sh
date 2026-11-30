@@ -10,11 +10,12 @@
 #    sh dastool.sh cap watch  等目标程序跑完, 自动把镜像存盘
 #    sh dastool.sh cap save [文件]  立刻把当前缓冲区存盘
 #    sh dastool.sh cap off    卸载捕获模块
+#    sh dastool.sh diag       打印诊断报告（装不上时用）
 #
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="1.2"
+VERSION="1.3"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -22,6 +23,7 @@ CAPKO=/data/adb/evcap.ko
 CAPPROC=/proc/opensesame_cap
 CAPMOD=opensesame
 OUTDIR=/data/adb/ko_capture
+EVLOG=/data/adb/.ev_last.log
 
 say()  { echo "$*"; }
 warn() { echo "[!] $*"; }
@@ -162,7 +164,7 @@ load_via_ev() {
 	say "kernelsu:  $before"
 
 	mount --bind "$target" "$REAL" || die "bind 挂载失败"
-	evlog=/data/adb/.ev_last.log
+	evlog="$EVLOG"
 	( cd /data/local/tmp && "$ev" whitelist ) >"$evlog" 2>&1
 	rc=$?
 
@@ -173,7 +175,8 @@ load_via_ev() {
 	if [ -n "$VERBOSE" ]; then
 		cat "$evlog"
 	else
-		grep -E '^\[al\] (init_module|DIRECT_WHITELIST)' "$evlog" | tail -2
+		# 失败时不能只挑 rc=0 那行看——把 ev 自己报的错也带出来
+		grep -aE 'init_module|whitelist|write_hash|khs_num|DIRECT_|denied|failed|error|No such|Invalid' "$evlog" | tail -6
 		say "（ev 完整输出: $evlog）"
 	fi
 
@@ -199,7 +202,15 @@ load_via_ev() {
 
 	# 给图形界面用的机器可读结果
 	echo "RESULT_KH=${kh#*=}"
-	echo "RESULT_INIT=$(grep -c 'init_module rc=0' "$evlog" 2>/dev/null)"
+	init_ok=$(grep -c 'init_module rc=0' "$evlog" 2>/dev/null)
+	init_ok=$((init_ok + 0))
+	echo "RESULT_INIT=$init_ok"
+
+	# 装了没成功，别把原因留给人猜
+	if [ "$init_ok" -eq 0 ]; then
+		warn "内核没有接受这份驱动（init_module 未成功）"
+		diag_report
+	fi
 	return $rc
 }
 
@@ -231,6 +242,9 @@ do_check() {
 	say "root:      $(id -u) / $(id -un 2>/dev/null)"
 	[ "$(id -u)" = "0" ] && ok "root 正常" || warn "不是 root，很多操作做不了"
 
+	say "内核:      $(cut -d' ' -f3 /proc/version 2>/dev/null)"
+	say "机型:      $(getprop ro.product.model 2>/dev/null)"
+
 	ev=$(find_ev) && ok "ev:        $ev" || warn "没找到 ev（/data/local/tmp/ev*）"
 
 	if [ -f "$REAL" ]; then
@@ -256,6 +270,87 @@ do_check() {
 	say "      不要用 lsmod 判断装载结果。"
 }
 
+# ------------------------------------------------------------------ 诊断 --
+# 装载失败时把判定依据全摊开，截图就能定位，不用来回问。
+diag_report() {
+	[ -n "$DIAG_DONE" ] && return 0
+	DIAG_DONE=1
+	hr
+	say " 诊断报告（整段发给作者即可）"
+	hr
+
+	model=$(getprop ro.product.model 2>/dev/null)
+	dev=$(getprop ro.product.device 2>/dev/null)
+	rel=$(getprop ro.build.version.release 2>/dev/null)
+	sdk=$(getprop ro.build.version.sdk 2>/dev/null)
+	say "机型:      ${model:-未知} (${dev:-?})"
+	say "系统:      Android ${rel:-?} / SDK ${sdk:-?}"
+	kv=$(cut -d' ' -f3 /proc/version 2>/dev/null)
+	[ -n "$kv" ] || kv=$(uname -r 2>/dev/null)
+	say "内核:      ${kv:-未知}"
+	say "架构:      $(uname -m 2>/dev/null)"
+	say "root:      uid=$(id -u 2>/dev/null) $(id -un 2>/dev/null)"
+
+	ev=$(find_ev 2>/dev/null)
+	if [ -n "$ev" ]; then
+		say "ev:        $ev  $(wc -c < "$ev" 2>/dev/null) 字节"
+		if ev_has_whitelist "$ev"; then
+			say "ev 能力:   有 whitelist"
+		else
+			say "ev 能力:   没有 whitelist（老版提权器，放行不了）"
+		fi
+	else
+		say "ev:        一个都没找到"
+	fi
+
+	if [ -f "$CAPKO" ]; then
+		capv=$(ko_field "$CAPKO" vermagic 2>/dev/null | cut -d= -f2-)
+		say "捕获模块:  $(wc -c < "$CAPKO") 字节"
+		say "  vermagic $capv"
+	else
+		say "捕获模块:  缺少 $CAPKO"
+	fi
+
+	kn=$(wc -l < /proc/kallsyms 2>/dev/null)
+	kn=$((kn + 0))
+	if [ "$kn" -lt 100 ]; then
+		say "符号表:    读不到（$kn 行，内核限制了 kallsyms）"
+	else
+		miss=
+		for s in register_kprobe unregister_kprobe copy_from_kernel_nofault \
+		         alt_cb_patch_nops vmalloc vfree proc_create proc_remove \
+		         simple_read_from_buffer; do
+			grep -qE "[ 	]$s( |$)" /proc/kallsyms 2>/dev/null || miss="$miss $s"
+		done
+		if [ -n "$miss" ]; then
+			say "缺符号:  $miss"
+		else
+			say "符号表:    捕获模块需要的符号都在"
+		fi
+	fi
+
+	if [ -d /sys/kernel/bsp_security ]; then
+		say "hks 节点:  $(ls /sys/kernel/bsp_security 2>/dev/null | tr '\n' ' ')"
+	else
+		say "hks 节点:  不存在（这台机器可能没有 bsp_security 白名单）"
+	fi
+	say "已加载:    $(ls /sys/module 2>/dev/null | grep -E 'kernelsu|hooks_defend|opensesame' | tr '\n' ' ')"
+
+	hr
+	say "ev 日志（$EVLOG，后 15 行）:"
+	if [ -s "$EVLOG" ]; then
+		tail -15 "$EVLOG" 2>/dev/null | sed 's/^/  /'
+	else
+		say "  （空——ev 没产生任何输出，多半是没跑起来）"
+	fi
+
+	hr
+	say "内核日志（相关行，后 12 行）:"
+	dmesg 2>/dev/null | grep -iE 'kh_in_ret|hks|dfd|opensesame|load_module|unknown symbol|vermagic|module verification|disagrees' \
+		| tail -12 | sed 's/^/  /' || true
+	hr
+}
+
 # ------------------------------------------------------------------ 捕获 --
 cap_on() {
 	need_root
@@ -264,6 +359,12 @@ cap_on() {
 		ok "捕获模块已在运行"
 		return 0
 	fi
+	# 捕获模块是按 6.6 内核编的，别的内核结构体对不上，装不上要提前说清
+	kv=$(cut -d' ' -f3 /proc/version 2>/dev/null)
+	case "$kv" in
+		6.6.*) ;;
+		*) warn "本机内核是 ${kv:-未知}，捕获模块只针对 6.6 编译过，装载大概率失败" ;;
+	esac
 	say "正在装载捕获模块…"
 	ev_load "$CAPKO"
 	if [ -e "$CAPPROC" ]; then
@@ -271,7 +372,9 @@ cap_on() {
 		say "现在去跑目标程序（那个加密的 .sh），完事回来执行:"
 		say "    sh $0 cap save"
 	else
-		die "捕获模块没能起来，检查 dmesg | grep opensesame"
+		warn "捕获模块没能起来"
+		diag_report
+		exit 1
 	fi
 }
 
@@ -402,6 +505,7 @@ menu() {
 		say "  4) 等待并保存捕获结果"
 		say "  5) 立刻保存当前缓冲区"
 		say "  6) 关闭捕获"
+		say "  7) 诊断报告（装不上时用）"
 		say "  0) 退出"
 		printf ' 请选择: '
 		read -r c
@@ -412,6 +516,7 @@ menu() {
 			4) cap_watch ;;
 			5) cap_save ;;
 			6) cap_off ;;
+			7) diag_report ;;
 			0) exit 0 ;;
 			*) warn "无效选择" ;;
 		esac
@@ -425,6 +530,15 @@ menu() {
 case "$1" in
 	check) do_check ;;
 	state) do_state ;;
+	diag)  need_root
+	       mkdir -p /sdcard/Download 2>/dev/null
+	       if command -v tee >/dev/null 2>&1; then
+	               diag_report | tee /sdcard/Download/madeon_diag.txt
+	               say "报告也已存到 /sdcard/Download/madeon_diag.txt"
+	       else
+	               diag_report
+	       fi
+	       ;;
 	load)  need_root; [ -n "$2" ] || die "用法: load <ko 路径>"; ev_load "$2" ;;
 	cap)
 		case "$2" in
