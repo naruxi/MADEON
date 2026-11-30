@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="2.3"
+VERSION="2.4"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -308,6 +308,15 @@ load_via_x200() {
 		kill -0 "$pid" 2>/dev/null || break
 		sleep 1
 		i=$((i + 1))
+	done
+	# 关键：MODULE_LOADED 出现时工具还在跑 churn_timers（它用 POSIX timer 做内存 churn），
+	# 此时立刻 kill -9 会打断 timer_delete，timer 悬在内核里；devwh 这类驱动退出时
+	# 走 posix_cpu_timers_exit -> timerqueue_del 删到坏节点就 panic（实测崩过）。
+	# 让它自己跑完 _exit（补丁版 park 已改成 _exit），给 8 秒宽限；超时才强杀。
+	w=0
+	while [ "$w" -lt 8 ] && kill -0 "$pid" 2>/dev/null; do
+		sleep 1
+		w=$((w + 1))
 	done
 	kill -9 "$pid" 2>/dev/null
 
