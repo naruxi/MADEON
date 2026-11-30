@@ -10,8 +10,8 @@ android {
         applicationId "com.madeon"
         minSdk 26
         targetSdk 34
-        versionCode 23
-        versionName "3.2"
+        versionCode 24
+        versionName "3.3"
     }
 
     // 固定密钥：保证每次 CI 出的包签名一致，可以直接覆盖安装

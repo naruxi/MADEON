@@ -16,7 +16,7 @@
 #  必须 root 运行:  su -c "sh /data/adb/dastool.sh"
 # ============================================================================
 
-VERSION="2.1"
+VERSION="2.2"
 VERBOSE="${MADEON_VERBOSE:-}"
 
 REAL=/data/local/tmp/kernelsu.ko
@@ -70,18 +70,23 @@ reap_stale_daemon() {
 	grep -q '^kernelsu ' /proc/modules 2>/dev/null || return 0
 	n=0
 	for d in /proc/[0-9]*; do
-		# argv[0] 优先；setsid 脱离的进程 cmdline 可能为空，这时退回 /proc/PID/comm
-		base=
+		# argv[0] 和 comm 分别检查，任一命中就杀。
+		# setsid 进程 cmdline 为空只能靠 comm；child-hold 的 argv[0] 是
+		# /proc/self/exe（base=exe），只有 comm=child-hold 能认出来。
+		hit=0
 		if [ -r "$d/cmdline" ]; then
 			argv0=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
-			[ -n "$argv0" ] && base=${argv0##*/}
+			case "${argv0##*/}" in
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) hit=1 ;;
+			esac
 		fi
-		[ -z "$base" ] && [ -r "$d/comm" ] && base=$(head -1 "$d/comm" 2>/dev/null)
-		[ -z "$base" ] && continue
-		case "$base" in
-			exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) ;;
-			*) continue ;;
-		esac
+		[ "$hit" = "0" ] && [ -r "$d/comm" ] && {
+			c=$(head -1 "$d/comm" 2>/dev/null)
+			case "$c" in
+				exploit-vivo*|exploit_vivo*|ev|ev[0-9]*|ev_*|x200_auto*|auto_plant*) hit=1 ;;
+			esac
+		}
+		[ "$hit" = "0" ] && continue
 		pid=${d#/proc/}
 		[ "$pid" = "$$" ] && continue
 		kill -9 "$pid" 2>/dev/null && n=$((n + 1))
@@ -292,19 +297,26 @@ load_via_x200() {
 	done
 	kill -9 "$pid" 2>/dev/null
 
-	# park 的残留会占住内核接口，清掉（只认 argv[0]，别误杀 shell）
+	# park 的残留会占住内核接口，清掉。
+	# argv[0] 和 comm 都要单独检查：child-hold 的 argv[0] 是 /proc/self/exe（base=exe），
+	# 只有 comm=child-hold 能认出来；反过来 setsid 的进程 cmdline 为空，只能靠 comm。
+	# 两个都看、任一命中就杀，任一匹配都只认进程名，不会误杀 shell。
 	n=0
 	for d in /proc/[0-9]*; do
-		a=
+		hit=0
 		if [ -r "$d/cmdline" ]; then
 			a=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -1)
+			case "${a##*/}" in
+				x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
+			esac
 		fi
-		[ -z "$a" ] && [ -r "$d/comm" ] && a=$(head -1 "$d/comm" 2>/dev/null)
-		[ -z "$a" ] && continue
-		case "${a##*/}" in
-			x200_auto*|auto_plant*|child-hold|child-load) ;;
-			*) continue ;;
-		esac
+		[ "$hit" = "0" ] && [ -r "$d/comm" ] && {
+			c=$(head -1 "$d/comm" 2>/dev/null)
+			case "$c" in
+				x200_auto*|auto_plant*|child-hold|child-load) hit=1 ;;
+			esac
+		}
+		[ "$hit" = "0" ] && continue
 		cp=${d#/proc/}
 		[ "$cp" = "$$" ] && continue
 		kill -9 "$cp" 2>/dev/null && n=$((n + 1))
